@@ -1,0 +1,10 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://postgres:5432/${DB_NAME:hotel_booking}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD:admin123}
+
+  data:
+    redis:
+      host: redis
+      port: 6379

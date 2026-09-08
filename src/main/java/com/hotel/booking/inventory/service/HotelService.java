@@ -1,0 +1,41 @@
+package com.hotel.booking.inventory.service;
+
+import com.hotel.booking.common.exception.ResourceNotFoundException;
+import com.hotel.booking.inventory.dto.CreateHotelRequest;
+import com.hotel.booking.inventory.entity.Hotel;
+import com.hotel.booking.inventory.repository.HotelRepository;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class HotelService {
+
+    private final HotelRepository hotelRepository;
+
+    public HotelService(HotelRepository hotelRepository) {
+        this.hotelRepository = hotelRepository;
+    }
+
+    @Transactional
+    public Hotel create(CreateHotelRequest request) {
+        Hotel hotel = Hotel.builder()
+                .name(request.getName().trim())
+                .address(request.getAddress().trim())
+                .phone(request.getPhone())
+                .active(true)
+                .build();
+        return hotelRepository.save(hotel);
+    }
+
+    @Transactional(readOnly = true)
+    public List<Hotel> findAll() {
+        return hotelRepository.findAllWithImages();
+    }
+
+    @Transactional(readOnly = true)
+    public Hotel findById(Long id) {
+        return hotelRepository.findByIdWithImages(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Hotel", id));
+    }
+}

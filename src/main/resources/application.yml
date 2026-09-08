@@ -1,0 +1,88 @@
+spring:
+  application:
+    name: hotel-booking-system
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:hotel_booking}
+    username: ${DB_USERNAME:admin}
+    password: ${DB_PASSWORD:admin123}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    hibernate:
+      ddl-auto: validate   # Flyway quan ly schema, JPA chi validate, khong tu sinh bang
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    username: ${GMAIL_USERNAME:huyhoang447725@gmail.com}
+    password: ${GMAIL_APP_PASSWORD:hqorffbzqtanuagw}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+
+server:
+  port: ${SERVER_PORT:8080}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+    build:
+      enabled: true
+
+# Cau hinh rieng cua ung dung - se doc bang @ConfigurationProperties o cac buoc sau
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  jwt:
+    secret: ${JWT_SECRET:change-this-secret-in-production-min-32-chars}
+    access-token-exp-minutes: 30
+    refresh-token-exp-days: 7
+  booking:
+    hold-duration-minutes: 10
+    expiration-scan-interval-seconds: 60
+  availability:
+    init-horizon-days: 365
+  otp:
+    ttl-seconds: 300
+    resend-cooldown-seconds: 60
+    max-attempts: 5
+  vnpay:
+    tmn-code: ${VNPAY_TMN_CODE:RRBCHNFR}
+    hash-secret: ${VNPAY_HASH_SECRET:OANTCWMKROQFHUUMTNNIUGATYWQZGCIZ}
+    pay-url: https://sandbox.vnpayment.vn/paymentv2/vpcpay.html
+    return-url: ${VNPAY_RETURN_URL:http://localhost:8080/api/payments/vnpay/return}
+    expire-minutes: 15
+  zalo:
+    enabled: ${ZALO_ENABLED:false}
+    access-token: ${ZALO_OA_ACCESS_TOKEN:}
+    booking-confirm-template-id: ${ZALO_ZNS_BOOKING_CONFIRM_TEMPLATE_ID:}
+    payment-success-template-id: ${ZALO_ZNS_PAYMENT_SUCCESS_TEMPLATE_ID:}
