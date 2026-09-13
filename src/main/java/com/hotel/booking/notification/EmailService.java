@@ -40,17 +40,25 @@ public class EmailService {
 
     @Async("mailExecutor")
     public void sendOtpEmail(String toEmail, String fullName, String otpCode) {
-        Context context = new Context();
-        context.setVariable("fullName", fullName);
-        context.setVariable("otpCode", otpCode);
-        context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
-
-        String html = templateEngine.process("otp-email", context);
+        log.info(">>> [REGISTRATION OTP] To: {} | FullName: {} | OTP Code: {} (Valid for {} min)",
+                toEmail, fullName, otpCode, otpProperties.getTtlSeconds() / 60);
         try {
+            Context context = new Context();
+            context.setVariable("fullName", fullName);
+            context.setVariable("otpCode", otpCode);
+            context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
+
+            String html = templateEngine.process("otp-email", context);
             send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", html);
-        } catch (MessagingException e) {
+        } catch (Exception e) {
             // Fire-and-forget: khong ai cho ket qua nen chi log, khong ném tiep.
             log.error("Gui email OTP that bai toi {}: {}", toEmail, e.getMessage(), e);
+            try {
+                String fallbackHtml = buildOtpFallbackHtml(fullName, otpCode);
+                send(toEmail, "[Hotel Booking] Ma xac thuc tai khoan cua ban", fallbackHtml);
+            } catch (MessagingException fallbackException) {
+                log.error("Gui email OTP fallback that bai toi {}: {}", toEmail, fallbackException.getMessage(), fallbackException);
+            }
         }
     }
 
@@ -78,6 +86,17 @@ public class EmailService {
 
         String html = templateEngine.process("payment-success-email", context);
         send(toEmail, "[Hotel Booking] Thanh toan thanh cong cho don " + bookingCode, html);
+    }
+
+    private String buildOtpFallbackHtml(String fullName, String otpCode) {
+        return "<html><body style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;\">"
+                + "<h2>Xin chào " + fullName + "</h2>"
+                + "<p>Đây là mã OTP để xác thực tài khoản của bạn:</p>"
+                + "<div style=\"display: inline-block; padding: 16px 24px; font-size: 28px; font-weight: bold; letter-spacing: 8px; background: #f8f6f0; border: 1px solid #d4a853; border-radius: 10px;\">"
+                + otpCode
+                + "</div>"
+                + "<p>Mã này có hiệu lực trong 5 phút.</p>"
+                + "</body></html>";
     }
 
     private void send(String toEmail, String subject, String htmlBody) throws MessagingException {

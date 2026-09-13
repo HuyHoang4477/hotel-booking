@@ -45,21 +45,25 @@ public class AuthService {
     @Transactional
     public void register(RegisterRequest request) {
         String email = request.getEmail().trim().toLowerCase();
-        if (userRepository.existsByEmail(email)) {
+        User existingUser = userRepository.findByEmail(email).orElse(null);
+
+        if (existingUser != null && existingUser.getStatus() != UserStatus.UNVERIFIED) {
             throw new EmailAlreadyExistsException(email);
         }
 
         var guestRole = roleRepository.findByName(RoleName.ROLE_GUEST)
                 .orElseThrow(() -> new IllegalStateException("Chua seed ROLE_GUEST trong DB"));
 
-        User user = User.builder()
-                .fullName(request.getFullName().trim())
+        User user = existingUser != null ? existingUser : User.builder()
                 .email(email)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .phone(request.getPhone())
                 .status(UserStatus.UNVERIFIED)
-                .role(guestRole)
                 .build();
+
+        user.setFullName(request.getFullName().trim());
+        user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setPhone(request.getPhone());
+        user.setStatus(UserStatus.UNVERIFIED);
+        user.setRole(guestRole);
         userRepository.save(user);
 
         sendRegistrationOtp(user);

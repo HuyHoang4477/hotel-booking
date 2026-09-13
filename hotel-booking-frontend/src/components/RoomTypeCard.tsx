@@ -1,8 +1,12 @@
 import type { AvailabilitySearchResponse } from "@/lib/api/types";
 import Link from "next/link";
 
-function formatPrice(price: number) {
-    return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price);
+function formatPrice(price: number | string | null | undefined) {
+    const numericValue = Number(price ?? 0);
+    if (!Number.isFinite(numericValue)) {
+        return "0 ₫";
+    }
+    return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(numericValue);
 }
 
 interface RoomTypeCardProps {

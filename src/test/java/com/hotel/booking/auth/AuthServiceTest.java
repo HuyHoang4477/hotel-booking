@@ -121,7 +121,7 @@ class AuthServiceTest {
             request.setPhone("0901234567");
 
             // Giao "kich ban gia" cho cac mock:
-            when(userRepository.existsByEmail("nguyenvana@gmail.com")).thenReturn(false);
+            when(userRepository.findByEmail("nguyenvana@gmail.com")).thenReturn(Optional.empty());
             when(roleRepository.findByName(RoleName.ROLE_GUEST)).thenReturn(Optional.of(guestRole));
             when(passwordEncoder.encode("MatKhau123")).thenReturn("$2a$10$hashedPassword");
             when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
@@ -168,7 +168,7 @@ class AuthServiceTest {
             request.setEmail("  NguYeN@Gmail.COM  ");
             request.setPassword("MatKhau123");
 
-            when(userRepository.existsByEmail("nguyen@gmail.com")).thenReturn(false);
+            when(userRepository.findByEmail("nguyen@gmail.com")).thenReturn(Optional.empty());
             when(roleRepository.findByName(RoleName.ROLE_GUEST)).thenReturn(Optional.of(guestRole));
             when(passwordEncoder.encode(anyString())).thenReturn("hash");
             when(userRepository.save(any(User.class))).thenAnswer(i -> {
@@ -180,8 +180,8 @@ class AuthServiceTest {
 
             authService.register(request);
 
-            // Kiem tra email da duoc chuan hoa truoc khi kiem tra trung
-            verify(userRepository).existsByEmail("nguyen@gmail.com");
+            // Kiem tra email da duoc chuan hoa truoc khi lay tai khoan ton tai
+            verify(userRepository).findByEmail("nguyen@gmail.com");
         }
 
         /**
@@ -189,20 +189,61 @@ class AuthServiceTest {
          * Quan trong: khong duoc tao user hay gui OTP!
          */
         @Test
-        @DisplayName("Email da ton tai -> nem EmailAlreadyExistsException")
+        @DisplayName("Email da ton tai nhung van chua xac thuc -> cap nhat lai va gui OTP moi")
+        void dangKy_EmailDangChoXacThuc_CapNhatVaGuiLaiOtp() {
+            RegisterRequest request = new RegisterRequest();
+            request.setFullName("Pending User");
+            request.setEmail("pending@gmail.com");
+            request.setPassword("NewPassword123");
+            request.setPhone("0911222333");
+
+            User pendingUser = User.builder()
+                    .fullName("Old Name")
+                    .email("pending@gmail.com")
+                    .passwordHash("oldhash")
+                    .phone("0900000000")
+                    .status(UserStatus.UNVERIFIED)
+                    .role(guestRole)
+                    .build();
+            pendingUser.setId(999L);
+
+            when(userRepository.findByEmail("pending@gmail.com")).thenReturn(Optional.of(pendingUser));
+            when(roleRepository.findByName(RoleName.ROLE_GUEST)).thenReturn(Optional.of(guestRole));
+            when(passwordEncoder.encode("NewPassword123")).thenReturn("newhash");
+            when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+            when(otpService.generate(eq(OtpPurpose.REGISTER), eq("pending@gmail.com"))).thenReturn("888888");
+
+            authService.register(request);
+
+            assertThat(pendingUser.getFullName()).isEqualTo("Pending User");
+            assertThat(pendingUser.getPasswordHash()).isEqualTo("newhash");
+            assertThat(pendingUser.getStatus()).isEqualTo(UserStatus.UNVERIFIED);
+            verify(emailService).sendOtpEmail("pending@gmail.com", "Pending User", "888888");
+        }
+
+        @Test
+        @DisplayName("Email da ton tai va da active -> nem EmailAlreadyExistsException")
         void dangKyThatBai_EmailDaTonTai() {
             RegisterRequest request = new RegisterRequest();
             request.setFullName("Duplicate User");
             request.setEmail("exists@gmail.com");
             request.setPassword("MatKhau123");
 
-            when(userRepository.existsByEmail("exists@gmail.com")).thenReturn(true);
+            User activeUser = User.builder()
+                    .fullName("Duplicate User")
+                    .email("exists@gmail.com")
+                    .passwordHash("hash")
+                    .phone("0900000000")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            activeUser.setId(5L);
 
-            // assertThatThrownBy: kiem tra rang DOAN CODE NAY se NEM RA exception
+            when(userRepository.findByEmail("exists@gmail.com")).thenReturn(Optional.of(activeUser));
+
             assertThatThrownBy(() -> authService.register(request))
                     .isInstanceOf(EmailAlreadyExistsException.class);
 
-            // KHONG duoc goi save hay gui OTP
             verify(userRepository, never()).save(any());
             verify(otpService, never()).generate(anyString(), anyString());
             verify(emailService, never()).sendOtpEmail(anyString(), anyString(), anyString());

@@ -8,6 +8,7 @@ import com.hotel.booking.config.AvailabilityProperties;
 import com.hotel.booking.inventory.entity.RoomType;
 import com.hotel.booking.inventory.repository.RoomRepository;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -121,6 +122,11 @@ public class AvailabilityService {
             return null;
         }
 
+        BigDecimal pricePerNight = roomType.getBasePricePerNight() != null
+                ? roomType.getBasePricePerNight()
+                : BigDecimal.ZERO;
+        BigDecimal totalPrice = pricePerNight.multiply(BigDecimal.valueOf(expectedDays));
+
         return new RoomTypeAvailabilityResult(
                 roomType.getHotel().getId(),
                 roomType.getHotel().getName(),
@@ -130,6 +136,8 @@ public class AvailabilityService {
                 roomType.getMaxOccupancy(),
                 minAvailable,
                 (int) expectedDays,
+                pricePerNight,
+                totalPrice,
                 roomType.getImageUrl());
     }
 
@@ -199,6 +207,8 @@ public class AvailabilityService {
             int maxOccupancy,
             int minAvailableRooms,
             int nights,
+            BigDecimal pricePerNight,
+            BigDecimal totalPrice,
             String imageUrl) {
     }
 }
