@@ -1,11 +1,41 @@
-# =========================================================================
-# Hotel Booking System - Root .gitignore
-# Ho tro ca Backend (Java/Spring Boot/Maven) va Frontend (Next.js/React/Node)
-# =========================================================================
+# Build output
+/target/
+**/target/
+/build/
+**/build/
+/dist/
+**/dist/
+/out/
+**/out/
+*.class
+*.jar
+*.war
+*.ear
 
-# -------------------------------------------------------------------------
-# 1. Environment & Sensitive Data (Bao mat thong tin nhay cam)
-# -------------------------------------------------------------------------
+# Java / Maven / Gradle
+.gradle/
+.kotlin/
+.mvn/
+
+# Node / Frontend
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+.pnpm-store/
+**/.pnpm-store/
+coverage/
+**/coverage/
+.nyc_output/
+**/.nyc_output/
+.parcel-cache/
+**/.parcel-cache/
+.vercel/
+**/.vercel/
+.turbo/
+**/.turbo/
+
+# Env / secrets
 .env
 .env.*
 *.env
@@ -13,70 +43,35 @@
 **/.env.*
 !.env.example
 !**/.env.example
+.env.local
+**/.env.local
+.env.development
+.env.production
+.env.test
+*.pem
+*.key
+*.crt
 
-# Spring Boot Local Profile (chua thong tin that, chi dung tren may dev)
-application-local.yml
-**/application-local.yml
-
-# -------------------------------------------------------------------------
-# 2. Logs & Temporary Runtime Files
-# -------------------------------------------------------------------------
+# Logs
 *.log
 **/*.log
 logs/
 **/logs/
+log/
+**/log/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
-.next-dev.*.log
 
-# -------------------------------------------------------------------------
-# 3. Java / Maven / Backend Build Artifacts
-# -------------------------------------------------------------------------
-target/
-**/target/
-!.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
-*.class
-build/
-**/build/
-.gradle/
-.kotlin/
-
-# -------------------------------------------------------------------------
-# 4. Frontend / Node / Next.js Build & Dependencies
-# -------------------------------------------------------------------------
-node_modules/
-**/node_modules/
-.next/
-**/.next/
-out/
-**/out/
-dist/
-**/dist/
-.turbo/
-**/.turbo/
-.parcel-cache/
-.vercel/
-
-# -------------------------------------------------------------------------
-# 5. IDE & Code Editors (IntelliJ, VSCode, Eclipse, NetBeans)
-# -------------------------------------------------------------------------
-### IntelliJ IDEA ###
+# IDE / editors
 .idea/
-*.iws
-*.iml
-*.ipr
-
-### VS Code ###
 .vscode/
 *.code-workspace
-
-### Eclipse ###
-.apt_generated
+*.iml
+*.ipr
+*.iws
 .classpath
 .factorypath
 .project
@@ -84,26 +79,27 @@ dist/
 .springBeans
 .sts4-cache
 
-### NetBeans ###
-/nbproject/private/
-/nbbuild/
-/nbdist/
-/.nb-gradle/
-
-# -------------------------------------------------------------------------
-# 6. Operating System Artifacts (Windows / macOS / Linux)
-# -------------------------------------------------------------------------
-### macOS ###
+# OS files
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-
-### Windows ###
+**/.DS_Store
 Thumbs.db
-Thumbs.db:encryptable
-ehthumbs.db
-ehthumbs_vista.db
-[Dd]esktop.ini
+Desktop.ini
 $RECYCLE.BIN/
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.swo
+*.bak
+
+# Docker local overrides
+/docker-compose.override.yml
+**/docker-compose.override.yml
+
+# Optional: database dumps / local backups
+*.sql.gz
+*.dump
+
+# Keep Maven wrapper jar
+!.mvn/wrapper/maven-wrapper.jar
