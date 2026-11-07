@@ -26,11 +26,14 @@ public class BookingExpirationScheduler {
 
     private final BookingRepository bookingRepository;
     private final AvailabilityService availabilityService;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
 
     public BookingExpirationScheduler(BookingRepository bookingRepository,
-                                      AvailabilityService availabilityService) {
+                                      AvailabilityService availabilityService,
+                                      org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.bookingRepository = bookingRepository;
         this.availabilityService = availabilityService;
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     @Scheduled(fixedDelayString = "${app.booking.expiration-scan-interval-seconds:60}000")
@@ -57,7 +60,11 @@ public class BookingExpirationScheduler {
 
     @Transactional
     public void releaseOne(Long bookingId) {
-        Booking booking = bookingRepository.findById(bookingId).orElse(null);
+        transactions.executeWithoutResult(tx -> expireLocked(bookingId));
+    }
+
+    private void expireLocked(Long bookingId) {
+        Booking booking = bookingRepository.findLockedById(bookingId).orElse(null);
         // Kiem tra lai trang thai trong transaction rieng - tranh truong hop khach
         // vua kip thanh toan xong (confirm) dung luc scheduler chay toi booking nay.
         if (booking == null || booking.getStatus() != BookingStatus.PENDING_PAYMENT) {

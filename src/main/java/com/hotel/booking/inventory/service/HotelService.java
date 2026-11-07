@@ -2,6 +2,7 @@ package com.hotel.booking.inventory.service;
 
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.inventory.dto.CreateHotelRequest;
+import com.hotel.booking.inventory.dto.UpdateHotelRequest;
 import com.hotel.booking.inventory.entity.Hotel;
 import com.hotel.booking.inventory.repository.HotelRepository;
 import java.util.List;
@@ -26,6 +27,25 @@ public class HotelService {
                 .active(true)
                 .build();
         return hotelRepository.save(hotel);
+    }
+
+    @Transactional
+    public Hotel update(Long id, UpdateHotelRequest request) {
+        Hotel hotel = findById(id);
+        hotel.setName(request.getName().trim());
+        hotel.setAddress(request.getAddress().trim());
+        hotel.setPhone(request.getPhone());
+        if (request.getActive() != null) {
+            hotel.setActive(request.getActive());
+        }
+        return hotelRepository.save(hotel);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        Hotel hotel = findById(id);
+        hotel.setActive(false);
+        hotelRepository.save(hotel);
     }
 
     @Transactional(readOnly = true)

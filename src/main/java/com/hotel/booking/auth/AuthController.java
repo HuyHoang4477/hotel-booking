@@ -25,6 +25,17 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @org.springframework.web.bind.annotation.GetMapping("/me")
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public SessionResponse me(@org.springframework.security.core.annotation.AuthenticationPrincipal
+                             com.hotel.booking.security.CustomUserPrincipal principal) {
+        var user = principal.getUser();
+        return new SessionResponse(user.getId(), user.getEmail(), user.getRole().getName().name(),
+                user.getAssignedHotel() == null ? null : user.getAssignedHotel().getId());
+    }
+
+    public record SessionResponse(Long userId, String email, String role, Long assignedHotelId) {}
+
     @PostMapping("/register")
     public ResponseEntity<MessageResponse> register(@Valid @RequestBody RegisterRequest request) {
         authService.register(request);

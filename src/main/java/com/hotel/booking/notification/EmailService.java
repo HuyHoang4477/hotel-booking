@@ -40,8 +40,6 @@ public class EmailService {
 
     @Async("mailExecutor")
     public void sendOtpEmail(String toEmail, String fullName, String otpCode) {
-        log.info(">>> [REGISTRATION OTP] To: {} | FullName: {} | OTP Code: {} (Valid for {} min)",
-                toEmail, fullName, otpCode, otpProperties.getTtlSeconds() / 60);
         try {
             Context context = new Context();
             context.setVariable("fullName", fullName);
@@ -90,7 +88,7 @@ public class EmailService {
 
     private String buildOtpFallbackHtml(String fullName, String otpCode) {
         return "<html><body style=\"font-family: Arial, sans-serif; line-height: 1.6; color: #0f172a;\">"
-                + "<h2>Xin chào " + fullName + "</h2>"
+                + "<h2>Xin chào " + org.springframework.web.util.HtmlUtils.htmlEscape(fullName) + "</h2>"
                 + "<p>Đây là mã OTP để xác thực tài khoản của bạn:</p>"
                 + "<div style=\"display: inline-block; padding: 16px 24px; font-size: 28px; font-weight: bold; letter-spacing: 8px; background: #f8f6f0; border: 1px solid #d4a853; border-radius: 10px;\">"
                 + otpCode

@@ -209,3 +209,72 @@ export interface ErrorResponse {
     path: string;
     fieldErrors?: { field: string; message: string }[];
 }
+
+// ---------- Admin: Update DTOs ----------
+export interface UpdateHotelRequest {
+    name: string;
+    address: string;
+    phone?: string;
+    active?: boolean;
+}
+
+export interface UpdateRoomTypeRequest {
+    name: string;
+    description?: string;
+    standardOccupancy: number;
+    maxOccupancy: number;
+    basePricePerNight: number;
+    imageUrl?: string;
+}
+
+export interface UpdateRoomRequest {
+    roomNumber: string;
+    floor?: number;
+}
+
+export interface UpdateRoomStatusRequest {
+    status: "AVAILABLE" | "OCCUPIED" | "CLEANING" | "MAINTENANCE";
+}
+
+// ---------- Admin: User Management ----------
+export interface UserResponse {
+    id: number;
+    fullName: string;
+    email: string;
+    phone?: string;
+    status: "PENDING_VERIFICATION" | "ACTIVE" | "LOCKED";
+    role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN";
+    assignedHotelId?: number;
+    assignedHotelName?: string;
+    createdAt: string;
+}
+
+export interface CreateStaffRequest {
+    fullName: string;
+    email: string;
+    password: string;
+    phone?: string;
+    assignedHotelId: number;
+}
+
+// ---------- Admin: Dashboard Summary ----------
+export interface DashboardSummaryResponse {
+    totalBookingsToday: number;
+    totalBookingsAll: number;
+    confirmedBookingsToday: number;
+    pendingBookingsToday: number;
+    revenueToday: number;
+    revenueThisMonth: number;
+    totalHotels: number;
+    totalRooms: number;
+    totalUsers: number;
+}
+
+// ---------- Walk-in Booking ----------
+export interface WalkInBookingRequest {
+    roomTypeId: number;
+    checkIn: string;
+    checkOut: string;
+    guestCount: number;
+    guestUserId: number;
+}

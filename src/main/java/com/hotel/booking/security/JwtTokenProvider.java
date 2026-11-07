@@ -34,7 +34,7 @@ public class JwtTokenProvider {
     }
 
     public String generateAccessToken(Long userId, String email, String role){
-        return buildToken(userId, email, role, "ACCESS", jwtProperties.getRefreshTokenExpDays(), ChronoUnit.DAYS);
+        return buildToken(userId, email, role, "ACCESS", jwtProperties.getAccessTokenExpMinutes(), ChronoUnit.MINUTES);
     }
 
     public String generateRefreshToken(Long userId, String email, String role){
@@ -49,7 +49,8 @@ public class JwtTokenProvider {
                 .claim(CLAIM_USER_ID, userId)
                 .claim(CLAIM_ROLE, role)
                 .claim(CLAIM_TYPE, type)
-                .issuedAt(Date.from(expiry))
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(expiry))
                 .signWith(signingKey)
                 .compact();
     }
@@ -60,6 +61,9 @@ public class JwtTokenProvider {
                     .build()
                     .parseSignedClaims(token)
                     .getPayload();
+            if (claims.getExpiration() == null) {
+                throw new InvalidTokenException("Token thieu thoi han");
+            }
             String type = claims.get(CLAIM_TYPE, String.class);
             if (!exceptedType.equals(type)) {
                 throw new InvalidTokenException("Loai token khong hop le, can " + exceptedType);

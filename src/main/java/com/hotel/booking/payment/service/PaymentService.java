@@ -3,6 +3,7 @@ package com.hotel.booking.payment.service;
 import com.hotel.booking.booking.entity.Booking;
 import com.hotel.booking.booking.entity.BookingStatus;
 import com.hotel.booking.booking.service.BookingService;
+import com.hotel.booking.common.exception.ForbiddenBookingAccessException;
 import com.hotel.booking.common.exception.InvalidBookingStateException;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.notification.event.PaymentSuccessEvent;
@@ -14,6 +15,8 @@ import com.hotel.booking.payment.entity.PaymentStatus;
 import com.hotel.booking.payment.entity.PaymentTransactionLog;
 import com.hotel.booking.payment.repository.PaymentRepository;
 import com.hotel.booking.payment.repository.PaymentTransactionLogRepository;
+import com.hotel.booking.security.CustomUserPrincipal;
+import com.hotel.booking.security.HotelAccess;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Map;
@@ -38,19 +41,25 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentTransactionLogRepository transactionLogRepository;
     private final BookingService bookingService;
+    private final HotelAccess hotelAccess;
     private final VNPayGatewayService vnPayGatewayService;
     private final ApplicationEventPublisher eventPublisher;
+    private final org.springframework.transaction.support.TransactionTemplate transactions;
 
     public PaymentService(PaymentRepository paymentRepository,
                           PaymentTransactionLogRepository transactionLogRepository,
                           BookingService bookingService,
+                          HotelAccess hotelAccess,
                           VNPayGatewayService vnPayGatewayService,
-                          ApplicationEventPublisher eventPublisher) {
+                          ApplicationEventPublisher eventPublisher,
+                          org.springframework.transaction.PlatformTransactionManager transactionManager) {
         this.paymentRepository = paymentRepository;
         this.transactionLogRepository = transactionLogRepository;
         this.bookingService = bookingService;
+        this.hotelAccess = hotelAccess;
         this.vnPayGatewayService = vnPayGatewayService;
         this.eventPublisher = eventPublisher;
+        this.transactions = new org.springframework.transaction.support.TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -81,7 +90,7 @@ public class PaymentService {
 
         transactionLogRepository.save(PaymentTransactionLog.builder()
                 .payment(payment)
-                .requestPayload(paymentUrl)
+                .requestPayload("VNPay payment created: " + txnRef)
                 .build());
 
         return new CreatePaymentResponse(payment.getId(), txnRef, paymentUrl);
@@ -93,11 +102,19 @@ public class PaymentService {
      * neu server tra ve HTTP 500/loi khac dinh dang, VNPay se coi la that
      * bai va tiep tuc goi lai IPN nhieu lan.
      */
-    @Transactional
     public VnpayIpnResponse handleIpn(Map<String, String> params) {
         try {
+            return transactions.execute(tx -> processIpn(params));
+        } catch (RuntimeException ex) {
+            log.error("VNPay IPN transaction failed", ex);
+            return VnpayIpnResponse.of("99", "Unknown error");
+        }
+    }
+
+    private VnpayIpnResponse processIpn(Map<String, String> params) {
+        try {
             if (!vnPayGatewayService.verifySignature(params)) {
-                log.warn("VNPay IPN: chu ky khong hop le, params={}", params);
+                log.warn("VNPay IPN: chu ky khong hop le");
                 return VnpayIpnResponse.of("97", "Invalid signature");
             }
 
@@ -122,7 +139,7 @@ public class PaymentService {
 
             transactionLogRepository.save(PaymentTransactionLog.builder()
                     .payment(payment)
-                    .ipnPayload(params.toString())
+                    .ipnPayload("VNPay IPN verified for payment " + payment.getId())
                     .build());
 
             String responseCode = params.get("vnp_ResponseCode");
@@ -150,17 +167,17 @@ public class PaymentService {
 
         } catch (Exception ex) {
             log.error("Loi khong mong doi khi xu ly VNPay IPN: {}", ex.getMessage(), ex);
-            return VnpayIpnResponse.of("99", "Unknown error");
+            throw new IllegalStateException("IPN processing failed", ex);
         }
     }
 
     @Transactional(readOnly = true)
-    public Payment getById(Long paymentId, Long userId, boolean isStaffOrAdmin) {
+    public Payment getById(Long paymentId, CustomUserPrincipal principal) {
         Payment payment = paymentRepository.findById(paymentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", paymentId));
-        // Tai su dung logic kiem tra quyen so huu cua Booking (GUEST chi xem duoc
-        // payment cua chinh booking minh) bang cach goi lai getById cua BookingService.
-        bookingService.getById(payment.getBooking().getId(), userId, isStaffOrAdmin);
+        if (!hotelAccess.canAccessBooking(principal, payment.getBooking())) {
+            throw new ForbiddenBookingAccessException();
+        }
         return payment;
     }
 }

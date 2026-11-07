@@ -60,7 +60,10 @@ function buildQueryString(query?: ApiFetchOptions["query"]): string {
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {
     const { accessToken, body, query, headers, ...rest } = options;
 
-    const response = await fetch(`${API_BASE_URL}${path}${buildQueryString(query)}`, {
+    const url = typeof window === "undefined"
+        ? `${API_BASE_URL}${path}${buildQueryString(query)}`
+        : `/api/backend${path.replace(/^\/api/, "")}${buildQueryString(query)}`;
+    const response = await fetch(url, {
         ...rest,
         headers: {
             "Content-Type": "application/json",

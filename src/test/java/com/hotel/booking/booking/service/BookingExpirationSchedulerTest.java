@@ -2,6 +2,7 @@ package com.hotel.booking.booking.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.never;
@@ -57,6 +58,7 @@ class BookingExpirationSchedulerTest {
 
     @Mock private BookingRepository bookingRepository;
     @Mock private AvailabilityService availabilityService;
+    @Mock private org.springframework.transaction.PlatformTransactionManager transactionManager;
 
     @InjectMocks private BookingExpirationScheduler scheduler;
 
@@ -88,7 +90,7 @@ class BookingExpirationSchedulerTest {
     @DisplayName("Khong co booking het han -> khong lam gi ca")
     void khongCoBookingHetHan() {
         when(bookingRepository.findByStatusAndHoldExpiresAtBefore(
-                BookingStatus.PENDING_PAYMENT, any(Instant.class)))
+                eq(BookingStatus.PENDING_PAYMENT), any(Instant.class)))
                 .thenReturn(List.of());  // danh sach rong
 
         scheduler.releaseExpiredHolds();
@@ -104,12 +106,12 @@ class BookingExpirationSchedulerTest {
         Booking b2 = taoBookingHetHan(2L, LocalDate.now().plusDays(8), LocalDate.now().plusDays(9));
 
         when(bookingRepository.findByStatusAndHoldExpiresAtBefore(
-                BookingStatus.PENDING_PAYMENT, any(Instant.class)))
+                eq(BookingStatus.PENDING_PAYMENT), any(Instant.class)))
                 .thenReturn(List.of(b1, b2));
 
         // releaseOne() goi findById de kiem tra lai trang thai trong transaction rieng
-        when(bookingRepository.findById(1L)).thenReturn(Optional.of(b1));
-        when(bookingRepository.findById(2L)).thenReturn(Optional.of(b2));
+        when(bookingRepository.findLockedById(1L)).thenReturn(Optional.of(b1));
+        when(bookingRepository.findLockedById(2L)).thenReturn(Optional.of(b2));
 
         scheduler.releaseExpiredHolds();
 
@@ -128,7 +130,7 @@ class BookingExpirationSchedulerTest {
         Booking booking = taoBookingHetHan(3L, LocalDate.now().plusDays(5), LocalDate.now().plusDays(7));
         booking.setStatus(BookingStatus.CONFIRMED);  // Da kip thanh toan truoc scheduler!
 
-        when(bookingRepository.findById(3L)).thenReturn(Optional.of(booking));
+        when(bookingRepository.findLockedById(3L)).thenReturn(Optional.of(booking));
 
         scheduler.releaseOne(3L);
 
@@ -141,7 +143,7 @@ class BookingExpirationSchedulerTest {
     @Test
     @DisplayName("releaseOne() - Booking khong ton tai -> bo qua (an toan)")
     void releaseOne_BookingKhongTonTai_BoQua() {
-        when(bookingRepository.findById(404L)).thenReturn(Optional.empty());
+        when(bookingRepository.findLockedById(404L)).thenReturn(Optional.empty());
 
         // Khong throw exception, chi bo qua
         scheduler.releaseOne(404L);

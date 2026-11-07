@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { AuthProvider } from "@/lib/auth/AuthContext";
-import { Navbar } from "@/components/Navbar";
-import { Footer } from "@/components/Footer";
+import { ConditionalLayout } from "@/components/ConditionalLayout";
 import { ToastProvider } from "@/components/Toast";
 
 export const metadata: Metadata = {
@@ -21,9 +20,7 @@ export default function RootLayout({
         <body className="flex min-h-screen flex-col antialiased">
         <AuthProvider>
             <ToastProvider>
-                <Navbar />
-                <main className="flex-1">{children}</main>
-                <Footer />
+                <ConditionalLayout>{children}</ConditionalLayout>
             </ToastProvider>
         </AuthProvider>
         </body>

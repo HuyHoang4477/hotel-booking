@@ -5,7 +5,6 @@ import com.hotel.booking.payment.dto.PaymentResponse;
 import com.hotel.booking.payment.dto.VnpayIpnResponse;
 import com.hotel.booking.payment.service.PaymentService;
 import com.hotel.booking.security.CustomUserPrincipal;
-import com.hotel.booking.user.entity.RoleName;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -70,9 +69,7 @@ public class PaymentController {
     @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN')")
     @GetMapping("/{id}")
     public PaymentResponse getById(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
-        boolean isStaffOrAdmin = principal.getUser().getRole().getName() == RoleName.ROLE_STAFF
-                || principal.getUser().getRole().getName() == RoleName.ROLE_ADMIN;
-        return new PaymentResponse(paymentService.getById(id, principal.getUserId(), isStaffOrAdmin));
+        return new PaymentResponse(paymentService.getById(id, principal));
     }
 
     private String extractClientIp(HttpServletRequest request) {

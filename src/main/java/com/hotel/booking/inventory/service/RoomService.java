@@ -1,7 +1,9 @@
 package com.hotel.booking.inventory.service;
 
 import com.hotel.booking.availability.service.AvailabilityService;
+import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.inventory.dto.CreateRoomRequest;
+import com.hotel.booking.inventory.dto.UpdateRoomRequest;
 import com.hotel.booking.inventory.entity.Room;
 import com.hotel.booking.inventory.entity.RoomStatus;
 import com.hotel.booking.inventory.entity.RoomType;
@@ -43,8 +45,29 @@ public class RoomService {
         return room;
     }
 
+    @Transactional
+    public Room update(Long id, UpdateRoomRequest request) {
+        Room room = findById(id);
+        room.setRoomNumber(request.getRoomNumber().trim());
+        room.setFloor(request.getFloor());
+        return roomRepository.save(room);
+    }
+
+    @Transactional
+    public Room updateStatus(Long id, RoomStatus status) {
+        Room room = findById(id);
+        room.setStatus(status);
+        return roomRepository.save(room);
+    }
+
     @Transactional(readOnly = true)
     public List<Room> findByRoomType(Long roomTypeId) {
         return roomRepository.findByRoomTypeId(roomTypeId);
+    }
+
+    @Transactional(readOnly = true)
+    public Room findById(Long id) {
+        return roomRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Room", id));
     }
 }

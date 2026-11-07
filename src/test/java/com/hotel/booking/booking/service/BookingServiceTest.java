@@ -302,7 +302,7 @@ class BookingServiceTest {
         void xacNhanThanhCong() {
             Booking booking = taoBookingPending();
 
-            when(bookingRepository.findById(999L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(999L)).thenReturn(Optional.of(booking));
             when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
 
             Booking result = bookingService.confirm(999L, 100L);
@@ -314,7 +314,7 @@ class BookingServiceTest {
                     roomType.getId(), booking.getCheckIn(), booking.getCheckOut(), 100L);
 
             // Event BookingConfirmedEvent duoc phat (de gui email xac nhan)
-            verify(eventPublisher).publishEvent(any());
+            verify(eventPublisher).publishEvent(new com.hotel.booking.notification.event.BookingConfirmedEvent(999L));
         }
 
         @Test
@@ -323,7 +323,7 @@ class BookingServiceTest {
             Booking booking = taoBookingPending();
             booking.setHoldExpiresAt(Instant.now().minus(1, ChronoUnit.MINUTES));  // DA HET HAN
 
-            when(bookingRepository.findById(999L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(999L)).thenReturn(Optional.of(booking));
 
             assertThatThrownBy(() -> bookingService.confirm(999L, 100L))
                     .isInstanceOf(InvalidBookingStateException.class);
@@ -334,7 +334,7 @@ class BookingServiceTest {
         void xacNhanThatBai_KhongPhaiBienNguoiDung() {
             Booking booking = taoBookingPending();
 
-            when(bookingRepository.findById(999L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(999L)).thenReturn(Optional.of(booking));
 
             // userId = 999 (khong phai 100 - chu booking)
             assertThatThrownBy(() -> bookingService.confirm(999L, 999L))
@@ -347,7 +347,7 @@ class BookingServiceTest {
             Booking booking = taoBookingPending();
             booking.setStatus(BookingStatus.CONFIRMED);  // Da confirm roi
 
-            when(bookingRepository.findById(999L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(999L)).thenReturn(Optional.of(booking));
 
             assertThatThrownBy(() -> bookingService.confirm(999L, 100L))
                     .isInstanceOf(InvalidBookingStateException.class);
@@ -381,7 +381,7 @@ class BookingServiceTest {
         void huyThanhCong_BoiKhach() {
             Booking booking = taoBookingConfirmed();
 
-            when(bookingRepository.findById(888L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(888L)).thenReturn(Optional.of(booking));
             when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
 
             Booking result = bookingService.cancel(888L, 100L, false);  // false = khong phai staff/admin
@@ -403,7 +403,7 @@ class BookingServiceTest {
         void huyThanhCong_BoiStaff() {
             Booking booking = taoBookingConfirmed();
 
-            when(bookingRepository.findById(888L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(888L)).thenReturn(Optional.of(booking));
             when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
 
             // userId = 999 (KHONG PHAI chu booking), nhung isStaffOrAdmin = true
@@ -417,7 +417,7 @@ class BookingServiceTest {
         void huyThatBai_KhongPhaiChuBooking() {
             Booking booking = taoBookingConfirmed();
 
-            when(bookingRepository.findById(888L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(888L)).thenReturn(Optional.of(booking));
 
             // userId = 999, KHONG phai staff/admin, va KHONG phai chu booking (100L)
             assertThatThrownBy(() -> bookingService.cancel(888L, 999L, false))
@@ -430,7 +430,7 @@ class BookingServiceTest {
             Booking booking = taoBookingConfirmed();
             booking.setStatus(BookingStatus.EXPIRED);  // Da het han
 
-            when(bookingRepository.findById(888L)).thenReturn(Optional.of(booking));
+            when(bookingRepository.findLockedById(888L)).thenReturn(Optional.of(booking));
 
             assertThatThrownBy(() -> bookingService.cancel(888L, 100L, false))
                     .isInstanceOf(InvalidBookingStateException.class);

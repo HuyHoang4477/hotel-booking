@@ -2,6 +2,7 @@ package com.hotel.booking.booking.controller;
 
 import com.hotel.booking.booking.dto.BookingResponse;
 import com.hotel.booking.booking.dto.HoldBookingRequest;
+import com.hotel.booking.booking.dto.WalkInBookingRequest;
 import com.hotel.booking.booking.service.BookingService;
 import com.hotel.booking.security.CustomUserPrincipal;
 import com.hotel.booking.user.entity.RoleName;
@@ -38,22 +39,44 @@ public class BookingController {
     }
 
     /**
-     * Xac nhan thu cong (tam thoi, phuc vu demo/test truoc khi tich hop VNPay).
-     * O buoc tich hop thanh toan tiep theo, luong thuc te se la PaymentService
-     * tu goi BookingService.confirm() ben trong xu ly IPN, khong qua endpoint nay nua.
+     * Legacy demo endpoint is disabled. Online confirmation is performed
+     * internally by PaymentService after verifying the VNPay IPN.
      */
-    @PreAuthorize("hasRole('GUEST')")
+    @PreAuthorize("denyAll()")
     @PostMapping("/{id}/confirm")
     public BookingResponse confirm(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
         return new BookingResponse(bookingService.confirm(id, principal.getUserId()));
     }
 
-    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
     @PostMapping("/{id}/cancel")
     public BookingResponse cancel(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
         boolean isStaffOrAdmin = principal.getUser().getRole().getName() == RoleName.ROLE_STAFF
                 || principal.getUser().getRole().getName() == RoleName.ROLE_ADMIN;
         return new BookingResponse(bookingService.cancel(id, principal.getUserId(), isStaffOrAdmin));
+    }
+
+    /** Staff/Admin check-in khach - chuyen CONFIRMED -> CHECKED_IN */
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
+    @PostMapping("/{id}/check-in")
+    public BookingResponse checkIn(@PathVariable Long id) {
+        return new BookingResponse(bookingService.checkIn(id));
+    }
+
+    /** Staff/Admin check-out khach - chuyen CHECKED_IN -> CHECKED_OUT */
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
+    @PostMapping("/{id}/check-out")
+    public BookingResponse checkOut(@PathVariable Long id) {
+        return new BookingResponse(bookingService.checkOut(id));
+    }
+
+    /** Staff tao booking walk-in tai quay */
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN') and @hotelAccess.roomType(principal, #request.roomTypeId)")
+    @PostMapping("/walk-in")
+    public ResponseEntity<BookingResponse> walkIn(@AuthenticationPrincipal CustomUserPrincipal principal,
+                                                  @Valid @RequestBody WalkInBookingRequest request) {
+        var booking = bookingService.walkIn(request.toHoldRequest(), principal.getUserId(), request.getGuestUserId());
+        return ResponseEntity.status(HttpStatus.CREATED).body(new BookingResponse(booking));
     }
 
     @PreAuthorize("hasRole('GUEST')")
@@ -62,7 +85,7 @@ public class BookingController {
         return bookingService.myBookings(principal.getUserId()).stream().map(BookingResponse::new).toList();
     }
 
-    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN')")
+    @PreAuthorize("hasAnyRole('GUEST', 'STAFF', 'ADMIN') and @hotelAccess.booking(principal, #id)")
     @GetMapping("/{id}")
     public BookingResponse getById(@AuthenticationPrincipal CustomUserPrincipal principal, @PathVariable Long id) {
         boolean isStaffOrAdmin = principal.getUser().getRole().getName() == RoleName.ROLE_STAFF

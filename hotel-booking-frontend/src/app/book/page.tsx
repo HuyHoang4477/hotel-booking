@@ -31,7 +31,7 @@ function BookContent() {
         : 0;
 
     useEffect(() => {
-        if (!roomTypeId) return;
+        if (!Number.isInteger(roomTypeId) || roomTypeId <= 0) { setLoading(false); return; }
         roomTypeApi.get(roomTypeId).then(setRoomType).catch(() => setError("Không tìm thấy loại phòng")).finally(() => setLoading(false));
     }, [roomTypeId]);
 

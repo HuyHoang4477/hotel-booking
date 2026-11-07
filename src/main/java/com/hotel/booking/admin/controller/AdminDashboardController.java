@@ -1,5 +1,6 @@
 package com.hotel.booking.admin.controller;
 
+import com.hotel.booking.admin.dto.DashboardSummaryResponse;
 import com.hotel.booking.admin.dto.DashboardTimelineResponse;
 import com.hotel.booking.admin.service.AdminDashboardService;
 import com.hotel.booking.security.CustomUserPrincipal;
@@ -48,5 +49,12 @@ public class AdminDashboardController {
         }
 
         return adminDashboardService.getTimeline(hotelId, from, to);
+    }
+
+    /** Thong ke tong hop cho Dashboard Overview - chi ADMIN */
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping("/summary")
+    public DashboardSummaryResponse summary() {
+        return adminDashboardService.getSummary();
     }
 }

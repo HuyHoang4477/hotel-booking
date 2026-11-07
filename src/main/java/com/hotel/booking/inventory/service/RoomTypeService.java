@@ -3,6 +3,7 @@ package com.hotel.booking.inventory.service;
 import com.hotel.booking.availability.service.AvailabilityService;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.inventory.dto.CreateRoomTypeRequest;
+import com.hotel.booking.inventory.dto.UpdateRoomTypeRequest;
 import com.hotel.booking.inventory.entity.Hotel;
 import com.hotel.booking.inventory.entity.RoomType;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
@@ -44,6 +45,24 @@ public class RoomTypeService {
         availabilityService.syncCapacityForRoomType(roomType.getId());
 
         return roomType;
+    }
+
+    @Transactional
+    public RoomType update(Long id, UpdateRoomTypeRequest request) {
+        RoomType roomType = findById(id);
+        roomType.setName(request.getName().trim());
+        roomType.setDescription(request.getDescription());
+        roomType.setStandardOccupancy(request.getStandardOccupancy());
+        roomType.setMaxOccupancy(request.getMaxOccupancy());
+        roomType.setBasePricePerNight(request.getBasePricePerNight());
+        roomType.setImageUrl(request.getImageUrl());
+        return roomTypeRepository.save(roomType);
+    }
+
+    @Transactional
+    public void delete(Long id) {
+        RoomType roomType = findById(id);
+        roomTypeRepository.delete(roomType);
     }
 
     @Transactional(readOnly = true)

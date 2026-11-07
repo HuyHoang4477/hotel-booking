@@ -160,7 +160,7 @@ public class BookingService {
 
     @Transactional
     public Booking cancel(Long bookingId, Long currentUserId, boolean isStaffOrAdmin) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findLockedById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 
         if (!isStaffOrAdmin && !booking.getUser().getId().equals(currentUserId)) {
@@ -194,8 +194,80 @@ public class BookingService {
         return booking;
     }
 
+    /**
+     * Staff xac nhan khach nhan phong - chuyen tu CONFIRMED sang CHECKED_IN.
+     */
+    @Transactional
+    public Booking checkIn(Long bookingId) {
+        Booking booking = bookingRepository.findLockedById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new InvalidBookingStateException("Chi booking CONFIRMED moi duoc check-in");
+        }
+        booking.setStatus(BookingStatus.CHECKED_IN);
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Staff xac nhan khach tra phong - chuyen tu CHECKED_IN sang CHECKED_OUT.
+     */
+    @Transactional
+    public Booking checkOut(Long bookingId) {
+        Booking booking = bookingRepository.findLockedById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
+        if (booking.getStatus() != BookingStatus.CHECKED_IN) {
+            throw new InvalidBookingStateException("Chi booking CHECKED_IN moi duoc check-out");
+        }
+        booking.setStatus(BookingStatus.CHECKED_OUT);
+        return bookingRepository.save(booking);
+    }
+
+    /**
+     * Staff tao booking walk-in tai quay - CONFIRMED ngay (khong can hold/payment online).
+     * Kho availability van bi tru de dam bao nhat quan.
+     */
+    @Transactional
+    public Booking walkIn(HoldBookingRequest request, Long staffUserId, Long guestUserId) {
+        if (!request.getCheckOut().isAfter(request.getCheckIn())) {
+            throw new InvalidDateRangeException("checkOut phai sau checkIn");
+        }
+
+        RoomType roomType = roomTypeRepository.findById(request.getRoomTypeId())
+                .orElseThrow(() -> new ResourceNotFoundException("RoomType", request.getRoomTypeId()));
+
+        if (request.getGuestCount() > roomType.getMaxOccupancy()) {
+            throw new InvalidBookingStateException(
+                    "So khach vuot qua suc chua toi da (" + roomType.getMaxOccupancy() + ") cua loai phong nay");
+        }
+
+        User guest = userRepository.findById(guestUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User (guest)", guestUserId));
+        User staff = userRepository.findById(staffUserId)
+                .orElseThrow(() -> new ResourceNotFoundException("User (staff)", staffUserId));
+
+        // Tru kho - giong nhu hold() nhung KHONG can Redis lock (vi staff lam truc tiep)
+        availabilityService.reserve(roomType.getId(), request.getCheckIn(), request.getCheckOut(), 1);
+
+        long nights = ChronoUnit.DAYS.between(request.getCheckIn(), request.getCheckOut());
+        BigDecimal totalPrice = roomType.getBasePricePerNight().multiply(BigDecimal.valueOf(nights));
+
+        Booking booking = Booking.builder()
+                .code(generateUniqueCode())
+                .user(guest)
+                .roomType(roomType)
+                .checkIn(request.getCheckIn())
+                .checkOut(request.getCheckOut())
+                .guestCount(request.getGuestCount())
+                .totalPrice(totalPrice)
+                .status(BookingStatus.CONFIRMED)
+                .createdByStaff(staff)
+                .build();
+
+        return bookingRepository.save(booking);
+    }
+
     private Booking getOwnedBooking(Long bookingId, Long userId) {
-        Booking booking = bookingRepository.findById(bookingId)
+        Booking booking = bookingRepository.findLockedById(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
         if (!booking.getUser().getId().equals(userId)) {
             throw new ForbiddenBookingAccessException();

@@ -61,7 +61,6 @@ class OtpServiceTest {
     private static final String OTP_KEY = "otp:register:test@gmail.com";
     private static final String COOLDOWN_KEY = "otp:cooldown:register:test@gmail.com";
 
-    @BeforeEach
     void setUp() {
         // StringRedisTemplate.opsForValue() tra ve ValueOperations mock
         when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -77,6 +76,7 @@ class OtpServiceTest {
         @Test
         @DisplayName("Sinh OTP thanh cong -> tra ve ma 6 so, luu vao Redis")
         void sinhOtpThanhCong() {
+            setUp();
             // Khong co cooldown key trong Redis -> cho phep sinh OTP
             when(redisTemplate.hasKey(COOLDOWN_KEY)).thenReturn(false);
             when(otpProperties.getTtlSeconds()).thenReturn(300L);              // 5 phut
@@ -119,6 +119,10 @@ class OtpServiceTest {
     @Nested
     @DisplayName("verify() - Xac thuc OTP")
     class VerifyTests {
+        @BeforeEach
+        void prepareValueOperations() {
+            setUp();
+        }
 
         @Test
         @DisplayName("OTP dung -> xoa key, KHONG throw (thanh cong)")

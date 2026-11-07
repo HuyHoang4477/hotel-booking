@@ -7,6 +7,8 @@ import type {
     CreatePaymentResponse,
     CreateRoomRequest,
     CreateRoomTypeRequest,
+    CreateStaffRequest,
+    DashboardSummaryResponse,
     DashboardTimelineResponse,
     HoldBookingRequest,
     HotelResponse,
@@ -19,6 +21,12 @@ import type {
     ReportGroupBy,
     RoomResponse,
     RoomTypeResponse,
+    UpdateHotelRequest,
+    UpdateRoomRequest,
+    UpdateRoomStatusRequest,
+    UpdateRoomTypeRequest,
+    UserResponse,
+    WalkInBookingRequest,
 } from "./types";
 
 /**
@@ -52,6 +60,12 @@ export const hotelApi = {
 
     create: (data: CreateHotelRequest, accessToken: string) =>
         apiFetch<HotelResponse>("/api/hotels", { method: "POST", body: data, accessToken }),
+
+    update: (id: number, data: UpdateHotelRequest, accessToken: string) =>
+        apiFetch<HotelResponse>(`/api/hotels/${id}`, { method: "PUT", body: data, accessToken }),
+
+    delete: (id: number, accessToken: string) =>
+        apiFetch<void>(`/api/hotels/${id}`, { method: "DELETE", accessToken }),
 };
 
 export const roomTypeApi = {
@@ -62,6 +76,12 @@ export const roomTypeApi = {
 
     create: (data: CreateRoomTypeRequest, accessToken: string) =>
         apiFetch<RoomTypeResponse>("/api/room-types", { method: "POST", body: data, accessToken }),
+
+    update: (id: number, data: UpdateRoomTypeRequest, accessToken: string) =>
+        apiFetch<RoomTypeResponse>(`/api/room-types/${id}`, { method: "PUT", body: data, accessToken }),
+
+    delete: (id: number, accessToken: string) =>
+        apiFetch<void>(`/api/room-types/${id}`, { method: "DELETE", accessToken }),
 };
 
 export const roomApi = {
@@ -70,6 +90,12 @@ export const roomApi = {
 
     create: (data: CreateRoomRequest, accessToken: string) =>
         apiFetch<RoomResponse>("/api/rooms", { method: "POST", body: data, accessToken }),
+
+    update: (id: number, data: UpdateRoomRequest, accessToken: string) =>
+        apiFetch<RoomResponse>(`/api/rooms/${id}`, { method: "PUT", body: data, accessToken }),
+
+    updateStatus: (id: number, data: UpdateRoomStatusRequest, accessToken: string) =>
+        apiFetch<RoomResponse>(`/api/rooms/${id}/status`, { method: "PATCH", body: data, accessToken }),
 };
 
 export const availabilityApi = {
@@ -91,6 +117,15 @@ export const bookingApi = {
 
     cancel: (bookingId: number, accessToken: string) =>
         apiFetch<BookingResponse>(`/api/bookings/${bookingId}/cancel`, { method: "POST", accessToken }),
+
+    checkIn: (bookingId: number, accessToken: string) =>
+        apiFetch<BookingResponse>(`/api/bookings/${bookingId}/check-in`, { method: "POST", accessToken }),
+
+    checkOut: (bookingId: number, accessToken: string) =>
+        apiFetch<BookingResponse>(`/api/bookings/${bookingId}/check-out`, { method: "POST", accessToken }),
+
+    walkIn: (data: WalkInBookingRequest, accessToken: string) =>
+        apiFetch<BookingResponse>("/api/bookings/walk-in", { method: "POST", body: data, accessToken }),
 
     myBookings: (accessToken: string) =>
         apiFetch<BookingResponse[]>("/api/bookings/me", { accessToken }),
@@ -114,6 +149,40 @@ export const adminDashboardApi = {
     timeline: (params: { hotelId: number; from: string; to: string }, accessToken: string) =>
         apiFetch<DashboardTimelineResponse>("/api/admin/dashboard/timeline", {
             query: params,
+            accessToken,
+        }),
+
+    summary: (accessToken: string) =>
+        apiFetch<DashboardSummaryResponse>("/api/admin/dashboard/summary", { accessToken }),
+};
+
+export const adminBookingApi = {
+    list: (params: { hotelId?: number; status?: string }, accessToken: string) =>
+        apiFetch<BookingResponse[]>("/api/admin/bookings", { query: params, accessToken }),
+};
+
+export const adminPaymentApi = {
+    list: (accessToken: string) =>
+        apiFetch<PaymentResponse[]>("/api/admin/payments", { accessToken }),
+};
+
+export const adminUserApi = {
+    list: (role?: string, accessToken?: string) =>
+        apiFetch<UserResponse[]>("/api/admin/users", { query: { role }, accessToken }),
+
+    get: (id: number, accessToken: string) =>
+        apiFetch<UserResponse>(`/api/admin/users/${id}`, { accessToken }),
+
+    createStaff: (data: CreateStaffRequest, accessToken: string) =>
+        apiFetch<UserResponse>("/api/admin/users/staff", { method: "POST", body: data, accessToken }),
+
+    toggleLock: (id: number, accessToken: string) =>
+        apiFetch<UserResponse>(`/api/admin/users/${id}/toggle-lock`, { method: "PATCH", accessToken }),
+
+    assignHotel: (id: number, hotelId: number | null, accessToken: string) =>
+        apiFetch<UserResponse>(`/api/admin/users/${id}/assign-hotel`, {
+            method: "PATCH",
+            body: { hotelId },
             accessToken,
         }),
 };

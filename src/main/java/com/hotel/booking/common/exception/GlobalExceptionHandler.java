@@ -44,6 +44,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.FORBIDDEN, "Ban khong co quyen thuc hien thao tac nay", request, null);
     }
 
+    @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
+    public ResponseEntity<ErrorResponse> handleStatus(org.springframework.web.server.ResponseStatusException ex, HttpServletRequest request) {
+        return build(HttpStatus.valueOf(ex.getStatusCode().value()), ex.getReason(), request, null);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleException(Exception ex, HttpServletRequest request) {
         log.error("Unhandled exception on request {}: {}", request.getRequestURI(), ex.getMessage(), ex);

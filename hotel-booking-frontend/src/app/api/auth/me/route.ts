@@ -1,7 +1,13 @@
 import { NextResponse } from "next/server";
-import { getSession } from "@/lib/auth/session";
+import { getAccessToken } from "@/lib/auth/session";
+import { apiFetch } from "@/lib/api/client";
 
 export async function GET() {
-    const session = getSession();
-    return NextResponse.json(session);
+    const accessToken = getAccessToken();
+    if (!accessToken) return NextResponse.json(null);
+    try {
+        return NextResponse.json(await apiFetch("/api/auth/me", { accessToken }));
+    } catch {
+        return NextResponse.json(null);
+    }
 }

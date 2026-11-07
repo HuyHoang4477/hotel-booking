@@ -97,11 +97,8 @@ class BookingRaceConditionIT {
 
     @BeforeEach
     void setUp() {
-        bookingRepository.deleteAll();
-        roomRepository.deleteAll();
-        roomTypeRepository.deleteAll();
-        hotelRepository.deleteAll();
-        userRepository.deleteAll();
+        // Each test creates its own room type in an isolated container database.
+        // Keep Flyway seed data: deleting parent rows breaks its foreign keys.
 
         Hotel hotel = hotelRepository.save(Hotel.builder()
                 .name("Test Hotel").address("123 Test St").phone("0900000000").active(true).build());
