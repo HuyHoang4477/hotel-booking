@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { adminBookingApi, bookingApi, hotelApi } from "@/lib/api/endpoints";
 import type { BookingResponse, HotelResponse } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
 
 const STATUS_BADGE: Record<string, string> = {
     PENDING_PAYMENT: "badge-warning",
@@ -23,6 +24,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function AdminBookingsPage() {
+    const { toast } = useToast();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
     const [loading, setLoading] = useState(true);
@@ -39,17 +41,22 @@ export default function AdminBookingsPage() {
                 hotelApi.list(),
             ]);
             setBookings(bData); setHotels(hData);
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể tải danh sách đặt phòng");
         } finally { setLoading(false); }
     };
-    useEffect(() => { load(); }, [filterHotelId, filterStatus]);
+    useEffect(() => { void load(); }, [filterHotelId, filterStatus]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleAction = async (bookingId: number, action: "cancel" | "check-in" | "check-out") => {
         try {
             if (action === "cancel") await bookingApi.cancel(bookingId, token);
             else if (action === "check-in") await bookingApi.checkIn(bookingId, token);
             else if (action === "check-out") await bookingApi.checkOut(bookingId, token);
+            toast("success", "Thao tác thành công");
             await load();
-        } catch (err) { console.error(err); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Thao tác thất bại");
+        }
     };
 
     const formatVND = (v: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v);

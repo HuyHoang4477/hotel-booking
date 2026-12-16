@@ -56,18 +56,30 @@ public class RoomTypeService {
         roomType.setMaxOccupancy(request.getMaxOccupancy());
         roomType.setBasePricePerNight(request.getBasePricePerNight());
         roomType.setImageUrl(request.getImageUrl());
+        if (request.getActive() != null) {
+            roomType.setActive(request.getActive());
+        }
         return roomTypeRepository.save(roomType);
     }
 
+    /** Khong xoa cung hang phong: dat active=false de hien thi "Het phong" va bao toan du lieu lich su */
     @Transactional
     public void delete(Long id) {
         RoomType roomType = findById(id);
-        roomTypeRepository.delete(roomType);
+        roomType.setActive(false);
+        roomTypeRepository.save(roomType);
+    }
+
+    @Transactional
+    public RoomType toggleActive(Long id) {
+        RoomType roomType = findById(id);
+        roomType.setActive(!roomType.isActive());
+        return roomTypeRepository.save(roomType);
     }
 
     @Transactional(readOnly = true)
     public List<RoomType> findByHotel(Long hotelId) {
-        return hotelId != null ? roomTypeRepository.findByHotelId(hotelId) : roomTypeRepository.findAll();
+        return hotelId != null ? roomTypeRepository.findByHotelId(hotelId) : roomTypeRepository.findAllWithHotel();
     }
 
     @Transactional(readOnly = true)

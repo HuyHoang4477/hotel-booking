@@ -6,7 +6,6 @@ export interface SessionUser {
     userId: number;
     email: string;
     role: JwtPayload["role"];
-    assignedHotelId?: number;
 }
 
 /** Dung trong Server Component / Route Handler de biet ai dang dang nhap (chi doc, khong ghi). */
@@ -17,7 +16,7 @@ export function getSession(): SessionUser | null {
     const payload = decodeJwtPayload(token);
     if (!payload || payload.type !== "ACCESS" || isExpired(payload)) return null;
 
-    return { userId: payload.uid, email: payload.sub, role: payload.role, assignedHotelId: payload.hid };
+    return { userId: payload.uid, email: payload.sub, role: payload.role };
 }
 
 /** Lay access token tho de gan vao header Authorization khi goi thang backend tu server (xem server-client.ts). */

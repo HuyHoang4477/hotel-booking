@@ -57,7 +57,13 @@ public class RoomController {
     @PatchMapping("/{id}/status")
     public RoomResponse updateStatus(@PathVariable Long id,
                                      @Valid @RequestBody UpdateRoomStatusRequest request) {
-        RoomStatus status = RoomStatus.valueOf(request.getStatus());
+        RoomStatus status;
+        try {
+            status = RoomStatus.valueOf(request.getStatus().trim());
+        } catch (IllegalArgumentException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Trang thai phong khong hop le");
+        }
         return new RoomResponse(roomService.updateStatus(id, status));
     }
 }

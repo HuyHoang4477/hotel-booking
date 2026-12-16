@@ -1,39 +1,75 @@
 "use client";
 
 import { useAuth } from "@/lib/auth/AuthContext";
-import { adminDashboardApi, adminBookingApi } from "@/lib/api/endpoints";
+import { adminDashboardApi, adminBookingApi, hotelApi } from "@/lib/api/endpoints";
 import { useEffect, useState } from "react";
-import type { DashboardTimelineResponse, BookingResponse } from "@/lib/api/types";
+import type { DashboardTimelineResponse, BookingResponse, HotelResponse } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
+
+function formatLocalDate(d: Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function formatDayMonth(isoDate: string) {
+    const [, m, d] = isoDate.split("-").map(Number);
+    if (!m || !d) return isoDate;
+    return `${d}/${m}`;
+}
 
 export default function StaffDashboardPage() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
+    const { toast } = useToast();
+    const [hotels, setHotels] = useState<HotelResponse[]>([]);
+    const [selectedHotelId, setSelectedHotelId] = useState<number | undefined>();
     const [timeline, setTimeline] = useState<DashboardTimelineResponse | null>(null);
     const [recentBookings, setRecentBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
 
-    useEffect(() => {
-        const load = async () => {
-            const token = ""; // HttpOnly session is attached by the Next.js API proxy.
-            const hotelId = user?.assignedHotelId;
-            if (!hotelId) { setLoading(false); return; }
+    const activeHotelId = user?.assignedHotelId ?? selectedHotelId;
 
-            const today = new Date().toISOString().slice(0, 10);
-            const future = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    useEffect(() => {
+        if (authLoading || !user) return;
+        if (user.assignedHotelId) {
+            setSelectedHotelId(user.assignedHotelId);
+            return;
+        }
+        if (user.role === "ROLE_ADMIN") {
+            hotelApi.list().then((list) => {
+                setHotels(list);
+                if (list.length > 0) setSelectedHotelId(list[0].id);
+                else setLoading(false);
+            }).catch(() => setLoading(false));
+        } else {
+            setLoading(false);
+        }
+    }, [authLoading, user]);
+
+    useEffect(() => {
+        if (!activeHotelId) return;
+        const load = async () => {
+            setLoading(true);
+            const token = "";
+            const now = new Date();
+            const today = formatLocalDate(now);
+            const future = formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14));
 
             try {
                 const [tl, bk] = await Promise.all([
-                    adminDashboardApi.timeline({ hotelId, from: today, to: future }, token),
-                    adminBookingApi.list({ hotelId }, token),
+                    adminDashboardApi.timeline({ hotelId: activeHotelId, from: today, to: future }, token),
+                    adminBookingApi.list({ hotelId: activeHotelId }, token),
                 ]);
                 setTimeline(tl);
                 setRecentBookings(bk.slice(0, 10));
-            } catch (err) { console.error(err); }
-            finally { setLoading(false); }
+            } catch (err) {
+                toast("error", err instanceof Error ? err.message : "Không thể tải dữ liệu bảng điều khiển");
+            } finally {
+                setLoading(false);
+            }
         };
-        if (user) load();
-    }, [user]);
+        void load();
+    }, [activeHotelId, toast]);
 
-    if (!user?.assignedHotelId) {
+    if (!authLoading && !activeHotelId && user?.role !== "ROLE_ADMIN") {
         return (
             <div className="flex items-center justify-center min-h-[400px]">
                 <div className="card-static p-8 text-center">
@@ -45,7 +81,9 @@ export default function StaffDashboardPage() {
         );
     }
 
-    if (loading) return <div className="space-y-4">{[...Array(4)].map((_, i) => <div key={i} className="h-20 skeleton rounded-lg" />)}</div>;
+    if (authLoading || loading) {
+        return <div className="space-y-4">{[...Array(4)].map((_, i) => <div key={i} className="h-20 skeleton rounded-lg" />)}</div>;
+    }
 
     const STATUS_LABEL: Record<string, string> = {
         PENDING_PAYMENT: "Chờ TT", CONFIRMED: "Xác nhận", CHECKED_IN: "Đã nhận", CHECKED_OUT: "Đã trả", CANCELLED: "Hủy", EXPIRED: "Hết hạn",
@@ -56,9 +94,20 @@ export default function StaffDashboardPage() {
 
     return (
         <div className="space-y-8">
-            <div>
-                <h1 className="text-2xl font-bold text-navy-900">Staff Dashboard</h1>
-                <p className="mt-1 text-sm text-gray-500">{timeline?.hotelName} — 14 ngày tới</p>
+            <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl font-bold text-navy-900">Staff Dashboard</h1>
+                    <p className="mt-1 text-sm text-gray-500">{timeline?.hotelName} — 14 ngày tới</p>
+                </div>
+                {user?.role === "ROLE_ADMIN" && hotels.length > 0 && (
+                    <select
+                        className="input !w-auto"
+                        value={selectedHotelId ?? ""}
+                        onChange={(e) => setSelectedHotelId(Number(e.target.value))}
+                    >
+                        {hotels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                    </select>
+                )}
             </div>
 
             {/* Timeline */}
@@ -78,7 +127,7 @@ export default function StaffDashboardPage() {
                                             }`}>
                                                 {day.availableRooms}
                                             </div>
-                                            <span className="text-[9px] text-gray-400 mt-0.5">{new Date(day.date).getDate()}/{new Date(day.date).getMonth() + 1}</span>
+                                            <span className="text-[9px] text-gray-400 mt-0.5">{formatDayMonth(day.date)}</span>
                                         </div>
                                     );
                                 })}

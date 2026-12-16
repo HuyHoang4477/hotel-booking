@@ -9,11 +9,16 @@ import com.hotel.booking.common.exception.DuplicateHoldRequestException;
 import com.hotel.booking.common.exception.ForbiddenBookingAccessException;
 import com.hotel.booking.common.exception.InvalidBookingStateException;
 import com.hotel.booking.common.exception.InvalidDateRangeException;
+import com.hotel.booking.common.exception.OutOfStockException;
 import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.config.BookingProperties;
 import com.hotel.booking.inventory.entity.RoomType;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
 import com.hotel.booking.notification.event.BookingConfirmedEvent;
+import com.hotel.booking.payment.entity.Payment;
+import com.hotel.booking.payment.entity.PaymentMethod;
+import com.hotel.booking.payment.entity.PaymentStatus;
+import com.hotel.booking.payment.repository.PaymentRepository;
 import com.hotel.booking.user.entity.User;
 import com.hotel.booking.user.repository.UserRepository;
 import io.micrometer.core.annotation.Timed;
@@ -22,25 +27,21 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.math.BigDecimal;
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
- * Dieu phoi luong dat phong theo dung 2 lop chong Race Condition o muc 2.4 &
- * muc 7.1 tai lieu thiet ke:
- *
+ * Dieu phoi luong dat phong theo dung 2 lop chong Race Condition:
  *   1) RoomLockService (Redis, soft-lock 10 phut)  -> chan double-submit cua CHINH user do
  *   2) AvailabilityService.reserve() (Postgres, Pessimistic Lock FOR UPDATE)
  *        -> nguon su that duy nhat quyet dinh ai thanh cong khi tranh chap phong cuoi cung
- *
- * Kho duoc TRU NGAY tai buoc hold() (khong doi den confirm()) de dam bao
- * trong luc khach dien thong tin thanh toan, khong ai khac co the "cuop"
- * mat phong do. Neu het han 10 phut ma chua thanh toan, kho duoc hoan lai
- * boi BookingExpirationScheduler.
  */
 @Service
 public class BookingService {
@@ -55,13 +56,15 @@ public class BookingService {
     private final RoomLockService roomLockService;
     private final BookingProperties bookingProperties;
     private final ApplicationEventPublisher eventPublisher;
+    private final PaymentRepository paymentRepository;
     private final Counter holdSuccessCounter;
     private final Counter holdOutOfStockCounter;
 
     public BookingService(BookingRepository bookingRepository, RoomTypeRepository roomTypeRepository,
                           UserRepository userRepository, AvailabilityService availabilityService,
                           RoomLockService roomLockService, BookingProperties bookingProperties,
-                          ApplicationEventPublisher eventPublisher, MeterRegistry meterRegistry) {
+                          ApplicationEventPublisher eventPublisher, PaymentRepository paymentRepository,
+                          MeterRegistry meterRegistry) {
         this.bookingRepository = bookingRepository;
         this.roomTypeRepository = roomTypeRepository;
         this.userRepository = userRepository;
@@ -69,8 +72,7 @@ public class BookingService {
         this.roomLockService = roomLockService;
         this.bookingProperties = bookingProperties;
         this.eventPublisher = eventPublisher;
-        // Metrics theo doi ty le thanh cong/het phong cua buoc Hold - muc 10 tai lieu thiet ke.
-        // Xem tai /actuator/metrics/booking.hold.success (hoac .outofstock), hoac qua Prometheus.
+        this.paymentRepository = paymentRepository;
         this.holdSuccessCounter = meterRegistry.counter("booking.hold.success");
         this.holdOutOfStockCounter = meterRegistry.counter("booking.hold.outofstock");
     }
@@ -82,12 +84,19 @@ public class BookingService {
             throw new InvalidDateRangeException("checkOut phai sau checkIn");
         }
 
+        int roomCount = request.getRoomCount() != null ? request.getRoomCount() : 1;
+
         RoomType roomType = roomTypeRepository.findById(request.getRoomTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("RoomType", request.getRoomTypeId()));
 
-        if (request.getGuestCount() > roomType.getMaxOccupancy()) {
+        if (!roomType.isActive()
+                || (roomType.getHotel() != null && Boolean.FALSE.equals(roomType.getHotel().getActive()))) {
+            throw new InvalidBookingStateException("Khach san hoac loai phong hien dang tam khoa / het phong");
+        }
+
+        if (request.getGuestCount() > roomType.getMaxOccupancy() * roomCount) {
             throw new InvalidBookingStateException(
-                    "So khach vuot qua suc chua toi da (" + roomType.getMaxOccupancy() + ") cua loai phong nay");
+                    "So khach vuot qua suc chua toi da (" + (roomType.getMaxOccupancy() * roomCount) + ") cua loai phong nay");
         }
 
         User user = userRepository.findById(userId)
@@ -100,44 +109,57 @@ public class BookingService {
             throw new DuplicateHoldRequestException();
         }
 
-        try {
-            // Lop 2 (TRONG TAM): tru kho that su bang Pessimistic Lock - day la buoc
-            // duy nhat quyet dinh thanh/bai khi nhieu request tranh chap phong cuoi cung.
-            availabilityService.reserve(roomType.getId(), request.getCheckIn(), request.getCheckOut(), 1);
-        } catch (RuntimeException ex) {
-            // Reserve that bai (het phong) -> nha lock Redis ngay, khong giu "cho" vo ich
-            roomLockService.release(roomType.getId(), request.getCheckIn(), request.getCheckOut(), userId);
-            holdOutOfStockCounter.increment();
-            throw ex;
+        // Dam bao nha Redis lock ngay ca khi transaction rollback o luc commit DB
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            final Long rtId = roomType.getId();
+            final LocalDate checkIn = request.getCheckIn();
+            final LocalDate checkOut = request.getCheckOut();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) {
+                        roomLockService.release(rtId, checkIn, checkOut, userId);
+                    }
+                }
+            });
         }
 
-        long nights = ChronoUnit.DAYS.between(request.getCheckIn(), request.getCheckOut());
-        BigDecimal totalPrice = roomType.getBasePricePerNight().multiply(BigDecimal.valueOf(nights));
+        try {
+            // Lop 2 (TRONG TAM): tru kho that su bang Pessimistic Lock
+            availabilityService.reserve(roomType.getId(), request.getCheckIn(), request.getCheckOut(), roomCount);
 
-        Booking booking = Booking.builder()
-                .code(generateUniqueCode())
-                .user(user)
-                .roomType(roomType)
-                .checkIn(request.getCheckIn())
-                .checkOut(request.getCheckOut())
-                .guestCount(request.getGuestCount())
-                .totalPrice(totalPrice)
-                .status(BookingStatus.PENDING_PAYMENT)
-                .holdExpiresAt(Instant.now().plusSeconds(bookingProperties.getHoldDurationMinutes() * 60))
-                .build();
+            long nights = ChronoUnit.DAYS.between(request.getCheckIn(), request.getCheckOut());
+            BigDecimal totalPrice = roomType.getBasePricePerNight()
+                    .multiply(BigDecimal.valueOf(nights))
+                    .multiply(BigDecimal.valueOf(roomCount));
 
-        Booking saved = bookingRepository.save(booking);
-        holdSuccessCounter.increment();
-        return saved;
+            Booking booking = Booking.builder()
+                    .code(generateUniqueCode())
+                    .user(user)
+                    .roomType(roomType)
+                    .checkIn(request.getCheckIn())
+                    .checkOut(request.getCheckOut())
+                    .guestCount(request.getGuestCount())
+                    .roomCount(roomCount)
+                    .totalPrice(totalPrice)
+                    .status(BookingStatus.PENDING_PAYMENT)
+                    .holdExpiresAt(Instant.now().plusSeconds(bookingProperties.getHoldDurationMinutes() * 60))
+                    .build();
+
+            Booking saved = bookingRepository.save(booking);
+            holdSuccessCounter.increment();
+            return saved;
+        } catch (RuntimeException ex) {
+            // Bat ky loi nao sau khi da acquire lock (OutOfStock, DB save fail...) -> nha lock Redis ngay
+            roomLockService.release(roomType.getId(), request.getCheckIn(), request.getCheckOut(), userId);
+            if (ex instanceof OutOfStockException) {
+                holdOutOfStockCounter.increment();
+            }
+            throw ex;
+        }
     }
 
-    /**
-     * Xac nhan booking sau khi thanh toan thanh cong. O buoc nay CHUA tru
-     * them kho (da tru tai hold()) - chi chuyen trang thai. Trong buoc tich
-     * hop VNPay tiep theo, method nay se duoc PaymentService goi tu trong
-     * xu ly IPN thay vi goi truc tiep tu Controller nhu hien tai.
-     */
-    @Transactional
+    @Transactional(noRollbackFor = InvalidBookingStateException.class)
     public Booking confirm(Long bookingId, Long userId) {
         Booking booking = getOwnedBooking(bookingId, userId);
 
@@ -152,8 +174,6 @@ public class BookingService {
         roomLockService.release(booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), userId);
         booking = bookingRepository.save(booking);
 
-        // Phat event SAU khi da save - listener dung @TransactionalEventListener(AFTER_COMMIT)
-        // nen chi thuc su chay khi transaction nay commit thanh cong (muc 13.4 tai lieu thiet ke).
         eventPublisher.publishEvent(new BookingConfirmedEvent(booking.getId()));
         return booking;
     }
@@ -170,8 +190,9 @@ public class BookingService {
             throw new InvalidBookingStateException("Booking o trang thai nay khong the huy");
         }
 
+        int qty = booking.getRoomCount() != null ? booking.getRoomCount() : 1;
         availabilityService.release(
-                booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), 1);
+                booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), qty);
         roomLockService.release(
                 booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), booking.getUser().getId());
 
@@ -194,9 +215,6 @@ public class BookingService {
         return booking;
     }
 
-    /**
-     * Staff xac nhan khach nhan phong - chuyen tu CONFIRMED sang CHECKED_IN.
-     */
     @Transactional
     public Booking checkIn(Long bookingId) {
         Booking booking = bookingRepository.findLockedById(bookingId)
@@ -208,9 +226,6 @@ public class BookingService {
         return bookingRepository.save(booking);
     }
 
-    /**
-     * Staff xac nhan khach tra phong - chuyen tu CHECKED_IN sang CHECKED_OUT.
-     */
     @Transactional
     public Booking checkOut(Long bookingId) {
         Booking booking = bookingRepository.findLockedById(bookingId)
@@ -223,8 +238,8 @@ public class BookingService {
     }
 
     /**
-     * Staff tao booking walk-in tai quay - CONFIRMED ngay (khong can hold/payment online).
-     * Kho availability van bi tru de dam bao nhat quan.
+     * Staff tao booking walk-in tai quay - CONFIRMED ngay, ghi nhan giao dich CASH
+     * de khop doi soat doanh thu va phat BookingConfirmedEvent gui email cho khach.
      */
     @Transactional
     public Booking walkIn(HoldBookingRequest request, Long staffUserId, Long guestUserId) {
@@ -232,12 +247,19 @@ public class BookingService {
             throw new InvalidDateRangeException("checkOut phai sau checkIn");
         }
 
+        int roomCount = request.getRoomCount() != null ? request.getRoomCount() : 1;
+
         RoomType roomType = roomTypeRepository.findById(request.getRoomTypeId())
                 .orElseThrow(() -> new ResourceNotFoundException("RoomType", request.getRoomTypeId()));
 
-        if (request.getGuestCount() > roomType.getMaxOccupancy()) {
+        if (!roomType.isActive()
+                || (roomType.getHotel() != null && Boolean.FALSE.equals(roomType.getHotel().getActive()))) {
+            throw new InvalidBookingStateException("Khach san hoac loai phong hien dang tam khoa / het phong");
+        }
+
+        if (request.getGuestCount() > roomType.getMaxOccupancy() * roomCount) {
             throw new InvalidBookingStateException(
-                    "So khach vuot qua suc chua toi da (" + roomType.getMaxOccupancy() + ") cua loai phong nay");
+                    "So khach vuot qua suc chua toi da (" + (roomType.getMaxOccupancy() * roomCount) + ") cua loai phong nay");
         }
 
         User guest = userRepository.findById(guestUserId)
@@ -245,11 +267,12 @@ public class BookingService {
         User staff = userRepository.findById(staffUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User (staff)", staffUserId));
 
-        // Tru kho - giong nhu hold() nhung KHONG can Redis lock (vi staff lam truc tiep)
-        availabilityService.reserve(roomType.getId(), request.getCheckIn(), request.getCheckOut(), 1);
+        availabilityService.reserve(roomType.getId(), request.getCheckIn(), request.getCheckOut(), roomCount);
 
         long nights = ChronoUnit.DAYS.between(request.getCheckIn(), request.getCheckOut());
-        BigDecimal totalPrice = roomType.getBasePricePerNight().multiply(BigDecimal.valueOf(nights));
+        BigDecimal totalPrice = roomType.getBasePricePerNight()
+                .multiply(BigDecimal.valueOf(nights))
+                .multiply(BigDecimal.valueOf(roomCount));
 
         Booking booking = Booking.builder()
                 .code(generateUniqueCode())
@@ -258,12 +281,25 @@ public class BookingService {
                 .checkIn(request.getCheckIn())
                 .checkOut(request.getCheckOut())
                 .guestCount(request.getGuestCount())
+                .roomCount(roomCount)
                 .totalPrice(totalPrice)
                 .status(BookingStatus.CONFIRMED)
                 .createdByStaff(staff)
                 .build();
 
-        return bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+
+        paymentRepository.save(Payment.builder()
+                .booking(saved)
+                .amount(saved.getTotalPrice())
+                .method(PaymentMethod.CASH)
+                .status(PaymentStatus.SUCCESS)
+                .transactionRef("CASH-" + saved.getCode())
+                .paidAt(Instant.now())
+                .build());
+
+        eventPublisher.publishEvent(new BookingConfirmedEvent(saved.getId()));
+        return saved;
     }
 
     private Booking getOwnedBooking(Long bookingId, Long userId) {
@@ -278,7 +314,7 @@ public class BookingService {
     private String generateUniqueCode() {
         String code;
         do {
-            code = "BK" + CODE_DATE_FORMAT.format(java.time.LocalDate.now())
+            code = "BK" + CODE_DATE_FORMAT.format(LocalDate.now(AvailabilityService.BUSINESS_ZONE))
                     + String.format("%04d", RANDOM.nextInt(10_000));
         } while (bookingRepository.existsByCode(code));
         return code;

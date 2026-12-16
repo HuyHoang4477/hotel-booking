@@ -16,6 +16,10 @@ public interface RoomAvailabilityRepository extends JpaRepository<RoomAvailabili
     List<RoomAvailability> findByRoomTypeIdAndDateBetweenOrderByDate(
             Long roomTypeId, LocalDate from, LocalDate to);
 
+    /** Batch query chong N+1 cho AvailabilityService.search() */
+    List<RoomAvailability> findByRoomTypeIdInAndDateBetweenOrderByDate(
+            List<Long> roomTypeIds, LocalDate from, LocalDate to);
+
     Optional<RoomAvailability> findByRoomTypeIdAndDate(Long roomTypeId, LocalDate date);
 
     /** Phuc vu Admin Dashboard (Timeline) va Report (Occupancy) - gop du lieu ca hotel */

@@ -96,6 +96,8 @@ function SearchContent() {
                                     room={room}
                                     checkIn={checkIn}
                                     checkOut={checkOut}
+                                    guests={guests}
+                                    rooms={rooms}
                                 />
                             ))}
                         </div>

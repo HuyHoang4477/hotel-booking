@@ -15,7 +15,8 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findLockedById(@Param("id") Long id);
 
-    List<Booking> findByUserIdOrderByCreateAtDesc(Long userId);
+    @Query("SELECT b FROM Booking b JOIN FETCH b.roomType rt JOIN FETCH rt.hotel WHERE b.user.id = :userId ORDER BY b.createAt DESC")
+    List<Booking> findByUserIdOrderByCreateAtDesc(@Param("userId") Long userId);
 
     Optional<Booking> findByCode(String code);
 

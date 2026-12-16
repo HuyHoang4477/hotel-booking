@@ -15,6 +15,8 @@ public class RoomTypeResponse {
     private final int maxOccupancy;
     private final BigDecimal basePricePerNight;
     private final String imageUrl;
+    private final boolean active;
+    private final boolean hotelActive;
 
     public RoomTypeResponse(RoomType roomType) {
         this.id = roomType.getId();
@@ -26,5 +28,7 @@ public class RoomTypeResponse {
         this.maxOccupancy = roomType.getMaxOccupancy();
         this.basePricePerNight = roomType.getBasePricePerNight();
         this.imageUrl = roomType.getImageUrl();
+        this.active = roomType.isActive();
+        this.hotelActive = !Boolean.FALSE.equals(roomType.getHotel().getActive());
     }
 }

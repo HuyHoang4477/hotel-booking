@@ -50,6 +50,10 @@ public class Booking extends BaseEntity {
     @Column(name = "guest_count", nullable = false)
     private Integer guestCount;
 
+    @Builder.Default
+    @Column(name = "room_count", nullable = false)
+    private Integer roomCount = 1;
+
     @Column(name = "total_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal totalPrice;
 

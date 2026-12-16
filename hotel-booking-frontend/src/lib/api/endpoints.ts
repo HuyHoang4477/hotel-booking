@@ -3,6 +3,7 @@ import type {
     AuthResponse,
     AvailabilitySearchResponse,
     BookingResponse,
+    ChangePasswordRequest,
     CreateHotelRequest,
     CreatePaymentResponse,
     CreateRoomRequest,
@@ -10,6 +11,7 @@ import type {
     CreateStaffRequest,
     DashboardSummaryResponse,
     DashboardTimelineResponse,
+    ForgotPasswordRequest,
     HoldBookingRequest,
     HotelResponse,
     LoginRequest,
@@ -17,11 +19,14 @@ import type {
     OccupancyReportResponse,
     OtpVerifyRequest,
     PaymentResponse,
+    ProfileResponse,
     RegisterRequest,
     ReportGroupBy,
+    ResetPasswordRequest,
     RoomResponse,
     RoomTypeResponse,
     UpdateHotelRequest,
+    UpdateProfileRequest,
     UpdateRoomRequest,
     UpdateRoomStatusRequest,
     UpdateRoomTypeRequest,
@@ -51,6 +56,21 @@ export const authApi = {
 
     refresh: (refreshToken: string) =>
         apiFetch<AuthResponse>("/api/auth/refresh", { method: "POST", body: { refreshToken } }),
+
+    forgotPassword: (data: ForgotPasswordRequest) =>
+        apiFetch<MessageResponse>("/api/auth/forgot-password", { method: "POST", body: data }),
+
+    resetPassword: (data: ResetPasswordRequest) =>
+        apiFetch<MessageResponse>("/api/auth/reset-password", { method: "POST", body: data }),
+
+    getProfile: (accessToken?: string) =>
+        apiFetch<ProfileResponse>("/api/auth/profile", { accessToken }),
+
+    updateProfile: (data: UpdateProfileRequest, accessToken?: string) =>
+        apiFetch<ProfileResponse>("/api/auth/profile", { method: "PUT", body: data, accessToken }),
+
+    changePassword: (data: ChangePasswordRequest, accessToken?: string) =>
+        apiFetch<MessageResponse>("/api/auth/change-password", { method: "POST", body: data, accessToken }),
 };
 
 export const hotelApi = {
@@ -66,6 +86,9 @@ export const hotelApi = {
 
     delete: (id: number, accessToken: string) =>
         apiFetch<void>(`/api/hotels/${id}`, { method: "DELETE", accessToken }),
+
+    toggleActive: (id: number, accessToken: string) =>
+        apiFetch<HotelResponse>(`/api/hotels/${id}/toggle-active`, { method: "PATCH", accessToken }),
 };
 
 export const roomTypeApi = {
@@ -82,6 +105,9 @@ export const roomTypeApi = {
 
     delete: (id: number, accessToken: string) =>
         apiFetch<void>(`/api/room-types/${id}`, { method: "DELETE", accessToken }),
+
+    toggleActive: (id: number, accessToken: string) =>
+        apiFetch<RoomTypeResponse>(`/api/room-types/${id}/toggle-active`, { method: "PATCH", accessToken }),
 };
 
 export const roomApi = {

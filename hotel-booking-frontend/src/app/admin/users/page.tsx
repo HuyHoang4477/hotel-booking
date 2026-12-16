@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { adminUserApi, hotelApi } from "@/lib/api/endpoints";
 import type { UserResponse, HotelResponse, CreateStaffRequest } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
 
 const ROLE_LABELS: Record<string, string> = { ROLE_GUEST: "Khách", ROLE_STAFF: "Nhân viên", ROLE_ADMIN: "Admin" };
-const STATUS_BADGE: Record<string, string> = { ACTIVE: "badge-success", LOCKED: "badge-danger", PENDING_VERIFICATION: "badge-warning" };
-const STATUS_LABELS: Record<string, string> = { ACTIVE: "Hoạt động", LOCKED: "Khóa", PENDING_VERIFICATION: "Chờ xác thực" };
+const STATUS_BADGE: Record<string, string> = { ACTIVE: "badge-success", LOCKED: "badge-danger", UNVERIFIED: "badge-warning" };
+const STATUS_LABELS: Record<string, string> = { ACTIVE: "Hoạt động", LOCKED: "Khóa", UNVERIFIED: "Chưa xác thực" };
 
 export default function AdminUsersPage() {
+    const { toast } = useToast();
     const [users, setUsers] = useState<UserResponse[]>([]);
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
     const [loading, setLoading] = useState(true);
@@ -26,29 +28,49 @@ export default function AdminUsersPage() {
                 adminUserApi.list(filterRole || undefined, token),
                 hotelApi.list(),
             ]);
-            setUsers(uData); setHotels(hData);
-        } finally { setLoading(false); }
+            setUsers(uData);
+            setHotels(hData);
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể tải danh sách người dùng");
+        } finally {
+            setLoading(false);
+        }
     };
-    useEffect(() => { load(); }, [filterRole]);
+    useEffect(() => { void load(); }, [filterRole]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleCreateStaff = async (e: React.FormEvent) => {
-        e.preventDefault(); setSaving(true);
+        e.preventDefault();
+        setSaving(true);
         try {
             await adminUserApi.createStaff(form as CreateStaffRequest, token);
+            toast("success", "Đã tạo tài khoản nhân viên");
             setShowForm(false);
             await load();
-        } catch (err) { console.error(err); }
-        finally { setSaving(false); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể tạo tài khoản nhân viên");
+        } finally {
+            setSaving(false);
+        }
     };
 
     const handleToggleLock = async (id: number) => {
-        await adminUserApi.toggleLock(id, token);
-        await load();
+        try {
+            const updated = await adminUserApi.toggleLock(id, token);
+            toast("success", updated.status === "LOCKED" ? "Đã khóa tài khoản" : "Đã mở khóa tài khoản");
+            await load();
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể thay đổi trạng thái tài khoản");
+        }
     };
 
     const handleAssignHotel = async (userId: number, hotelId: number | null) => {
-        await adminUserApi.assignHotel(userId, hotelId, token);
-        await load();
+        try {
+            await adminUserApi.assignHotel(userId, hotelId, token);
+            toast("success", "Đã cập nhật khách sạn phụ trách");
+            await load();
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể gán khách sạn");
+        }
     };
 
     return (
@@ -65,7 +87,11 @@ export default function AdminUsersPage() {
                         <option value="ROLE_STAFF">Nhân viên</option>
                         <option value="ROLE_ADMIN">Admin</option>
                     </select>
-                    <button onClick={() => { setShowForm(true); setForm({ fullName: "", email: "", password: "", phone: "", assignedHotelId: hotels[0]?.id ?? 0 }); }} className="btn-primary">
+                    <button
+                        type="button"
+                        onClick={() => { setShowForm(true); setForm({ fullName: "", email: "", password: "", phone: "", assignedHotelId: hotels[0]?.id ?? 0 }); }}
+                        className="btn-primary"
+                    >
                         + Tạo nhân viên
                     </button>
                 </div>
@@ -76,13 +102,13 @@ export default function AdminUsersPage() {
                     <div className="card-static w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
                         <h2 className="mb-4 text-lg font-semibold">Tạo tài khoản Nhân viên</h2>
                         <form onSubmit={handleCreateStaff} className="space-y-4">
-                            <div><label className="label">Họ tên *</label><input className="input" value={form.fullName} onChange={(e) => setForm({...form, fullName: e.target.value})} required /></div>
-                            <div><label className="label">Email *</label><input type="email" className="input" value={form.email} onChange={(e) => setForm({...form, email: e.target.value})} required /></div>
-                            <div><label className="label">Mật khẩu *</label><input type="password" className="input" value={form.password} onChange={(e) => setForm({...form, password: e.target.value})} required minLength={6} /></div>
-                            <div><label className="label">SĐT</label><input className="input" value={form.phone} onChange={(e) => setForm({...form, phone: e.target.value})} /></div>
+                            <div><label className="label">Họ tên *</label><input className="input" value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required /></div>
+                            <div><label className="label">Email *</label><input type="email" className="input" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></div>
+                            <div><label className="label">Mật khẩu *</label><input type="password" className="input" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required minLength={6} /></div>
+                            <div><label className="label">SĐT</label><input className="input" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
                             <div>
                                 <label className="label">Khách sạn phụ trách *</label>
-                                <select className="input" value={form.assignedHotelId} onChange={(e) => setForm({...form, assignedHotelId: Number(e.target.value)})} required>
+                                <select className="input" value={form.assignedHotelId} onChange={(e) => setForm({ ...form, assignedHotelId: Number(e.target.value) })} required>
                                     {hotels.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
                                 </select>
                             </div>
@@ -117,8 +143,12 @@ export default function AdminUsersPage() {
                                     <td className="px-4 py-3 font-mono text-xs text-gray-400">#{u.id}</td>
                                     <td className="px-4 py-3 font-medium text-gray-900">{u.fullName}</td>
                                     <td className="px-4 py-3 text-gray-600">{u.email}</td>
-                                    <td className="px-4 py-3 text-center"><span className="badge badge-info">{ROLE_LABELS[u.role]}</span></td>
-                                    <td className="px-4 py-3 text-center"><span className={`badge ${STATUS_BADGE[u.status]}`}>{STATUS_LABELS[u.status]}</span></td>
+                                    <td className="px-4 py-3 text-center"><span className="badge badge-info">{ROLE_LABELS[u.role] ?? u.role}</span></td>
+                                    <td className="px-4 py-3 text-center">
+                                        <span className={`badge ${STATUS_BADGE[u.status] ?? "badge-neutral"}`}>
+                                            {STATUS_LABELS[u.status] ?? u.status}
+                                        </span>
+                                    </td>
                                     <td className="px-4 py-3">
                                         {u.role === "ROLE_STAFF" ? (
                                             <select className="input !py-1 !text-xs !w-auto" value={u.assignedHotelId ?? ""} onChange={(e) => handleAssignHotel(u.id, e.target.value ? Number(e.target.value) : null)}>
@@ -131,6 +161,7 @@ export default function AdminUsersPage() {
                                     </td>
                                     <td className="px-4 py-3 text-right">
                                         <button
+                                            type="button"
                                             onClick={() => handleToggleLock(u.id)}
                                             className={`btn-ghost btn-sm ${u.status === "LOCKED" ? "!text-emerald-600" : "!text-red-500"}`}
                                         >

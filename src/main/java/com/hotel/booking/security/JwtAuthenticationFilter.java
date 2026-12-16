@@ -1,9 +1,12 @@
 package com.hotel.booking.security;
 
+import com.hotel.booking.common.exception.InvalidTokenException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -16,6 +19,7 @@ import java.io.IOException;
 
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthenticationFilter.class);
     private static final String HEADER = "Authorization";
     private static final String PREFIX = "Bearer ";
 
@@ -43,7 +47,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                         userDetails, null, userDetails.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authentication);
+            } catch (InvalidTokenException e){
+                log.debug("JWT khong hop le cho {}: {}", request.getRequestURI(), e.getMessage());
+                SecurityContextHolder.clearContext();
             } catch (Exception e){
+                log.warn("Loi xac thuc JWT cho {}: {}", request.getRequestURI(), e.getMessage(), e);
                 SecurityContextHolder.clearContext();
             }
         }

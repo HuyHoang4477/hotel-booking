@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { adminBookingApi, bookingApi } from "@/lib/api/endpoints";
-import type { BookingResponse } from "@/lib/api/types";
+import { adminBookingApi, bookingApi, hotelApi } from "@/lib/api/endpoints";
+import type { BookingResponse, HotelResponse } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
 
 const STATUS_BADGE: Record<string, string> = {
     PENDING_PAYMENT: "badge-warning", CONFIRMED: "badge-success", CHECKED_IN: "badge-info",
@@ -15,44 +16,92 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 export default function StaffBookingsPage() {
-    const { user } = useAuth();
+    const { user, loading: authLoading } = useAuth();
+    const { toast } = useToast();
+    const [hotels, setHotels] = useState<HotelResponse[]>([]);
+    const [selectedHotelId, setSelectedHotelId] = useState<number | undefined>();
     const [bookings, setBookings] = useState<BookingResponse[]>([]);
     const [loading, setLoading] = useState(true);
     const [filterStatus, setFilterStatus] = useState("");
 
-    const token = ""; // HttpOnly session is attached by the Next.js API proxy.
+    const token = "";
+    const activeHotelId = user?.assignedHotelId ?? selectedHotelId;
 
-    const load = async () => {
+    useEffect(() => {
+        if (authLoading || !user) return;
+        if (user.assignedHotelId) {
+            setSelectedHotelId(user.assignedHotelId);
+            return;
+        }
+        if (user.role === "ROLE_ADMIN") {
+            hotelApi.list().then((list) => {
+                setHotels(list);
+                if (list.length > 0) setSelectedHotelId(list[0].id);
+                else setLoading(false);
+            }).catch(() => setLoading(false));
+        } else {
+            setLoading(false);
+        }
+    }, [authLoading, user]);
+
+    const load = useCallback(async () => {
+        if (!activeHotelId) return;
         setLoading(true);
         try {
-            const data = await adminBookingApi.list({ hotelId: user?.assignedHotelId, status: filterStatus || undefined }, token);
+            const data = await adminBookingApi.list({ hotelId: activeHotelId, status: filterStatus || undefined }, token);
             setBookings(data);
-        } finally { setLoading(false); }
-    };
-    useEffect(() => { if (user?.assignedHotelId) load(); }, [user, filterStatus]);
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể tải danh sách booking");
+        } finally {
+            setLoading(false);
+        }
+    }, [activeHotelId, filterStatus, toast]);
+
+    useEffect(() => {
+        if (activeHotelId) void load();
+    }, [activeHotelId, load]);
 
     const handleAction = async (id: number, action: "check-in" | "check-out" | "cancel") => {
         try {
             if (action === "check-in") await bookingApi.checkIn(id, token);
             else if (action === "check-out") await bookingApi.checkOut(id, token);
             else await bookingApi.cancel(id, token);
+            toast("success", "Cập nhật trạng thái booking thành công");
             await load();
-        } catch (err) { console.error(err); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Thao tác thất bại");
+        }
     };
 
     const formatVND = (v: number) => new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(v);
+
+    if (!authLoading && !activeHotelId && user?.role !== "ROLE_ADMIN") {
+        return (
+            <div className="card-static p-8 text-center">
+                <h2 className="text-lg font-semibold text-gray-900">Chưa được gán khách sạn</h2>
+                <p className="mt-2 text-sm text-gray-500">Vui lòng liên hệ Admin để được gán khách sạn phụ trách.</p>
+            </div>
+        );
+    }
 
     return (
         <div className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4">
                 <h1 className="text-2xl font-bold text-navy-900">Booking</h1>
-                <select className="input !w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
-                    <option value="">Tất cả trạng thái</option>
-                    {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                <div className="flex flex-wrap gap-3">
+                    {user?.role === "ROLE_ADMIN" && hotels.length > 0 && (
+                        <select className="input !w-auto" value={selectedHotelId ?? ""} onChange={(e) => setSelectedHotelId(Number(e.target.value))}>
+                            {hotels.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+                        </select>
+                    )}
+                    <select className="input !w-auto" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value)}>
+                        <option value="">Tất cả trạng thái</option>
+                        {Object.entries(STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                    </select>
+                </div>
             </div>
 
-            {loading ? (
+            {authLoading || loading ? (
                 <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-16 skeleton rounded-lg" />)}</div>
             ) : (
                 <div className="card-static overflow-x-auto">
@@ -78,9 +127,9 @@ export default function StaffBookingsPage() {
                                     <td className="px-4 py-3 text-right font-medium">{formatVND(b.totalPrice)}</td>
                                     <td className="px-4 py-3 text-center"><span className={`badge ${STATUS_BADGE[b.status]}`}>{STATUS_LABEL[b.status]}</span></td>
                                     <td className="px-4 py-3 text-right whitespace-nowrap">
-                                        {b.status === "CONFIRMED" && <button onClick={() => handleAction(b.id, "check-in")} className="btn-ghost btn-sm !text-emerald-600">Check-in</button>}
-                                        {b.status === "CHECKED_IN" && <button onClick={() => handleAction(b.id, "check-out")} className="btn-ghost btn-sm !text-blue-600">Check-out</button>}
-                                        {(b.status === "PENDING_PAYMENT" || b.status === "CONFIRMED") && <button onClick={() => handleAction(b.id, "cancel")} className="btn-ghost btn-sm !text-red-500">Hủy</button>}
+                                        {b.status === "CONFIRMED" && <button type="button" onClick={() => handleAction(b.id, "check-in")} className="btn-ghost btn-sm !text-emerald-600">Check-in</button>}
+                                        {b.status === "CHECKED_IN" && <button type="button" onClick={() => handleAction(b.id, "check-out")} className="btn-ghost btn-sm !text-blue-600">Check-out</button>}
+                                        {(b.status === "PENDING_PAYMENT" || b.status === "CONFIRMED") && <button type="button" onClick={() => handleAction(b.id, "cancel")} className="btn-ghost btn-sm !text-red-500">Hủy</button>}
                                     </td>
                                 </tr>
                             ))}

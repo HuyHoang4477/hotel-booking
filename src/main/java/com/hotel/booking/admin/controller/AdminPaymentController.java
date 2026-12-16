@@ -24,6 +24,6 @@ public class AdminPaymentController {
 
     @GetMapping
     public List<PaymentResponse> list() {
-        return paymentRepository.findAll().stream().map(PaymentResponse::new).toList();
+        return paymentRepository.findAllWithBooking().stream().map(PaymentResponse::new).toList();
     }
 }

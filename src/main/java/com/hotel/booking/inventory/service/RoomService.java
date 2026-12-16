@@ -56,8 +56,14 @@ public class RoomService {
     @Transactional
     public Room updateStatus(Long id, RoomStatus status) {
         Room room = findById(id);
+        RoomStatus previousStatus = room.getStatus();
         room.setStatus(status);
-        return roomRepository.save(room);
+        Room saved = roomRepository.save(room);
+
+        if ((previousStatus == RoomStatus.MAINTENANCE) != (status == RoomStatus.MAINTENANCE)) {
+            availabilityService.syncCapacityForRoomType(room.getRoomType().getId());
+        }
+        return saved;
     }
 
     @Transactional(readOnly = true)

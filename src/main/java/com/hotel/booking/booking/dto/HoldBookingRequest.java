@@ -28,4 +28,8 @@ public class HoldBookingRequest {
     @Min(value = 1, message = "guestCount phai >= 1")
     @Max(value = 20, message = "guestCount toi da 20")
     private Integer guestCount;
+
+    @Min(value = 1, message = "roomCount phai >= 1")
+    @Max(value = 10, message = "roomCount toi da 10")
+    private Integer roomCount = 1;
 }

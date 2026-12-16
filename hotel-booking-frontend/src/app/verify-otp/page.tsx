@@ -96,10 +96,13 @@ function VerifyOtpContent() {
                 body: JSON.stringify({ email }),
             });
 
+            const data = await res.json().catch(() => ({}));
             if (res.ok) {
                 setCooldown(60);
                 setSuccess("Đã gửi lại mã OTP. Vui lòng kiểm tra email.");
                 setTimeout(() => setSuccess(""), 3000);
+            } else {
+                setError(data?.message || "Không thể gửi lại mã OTP");
             }
         } catch {
             setError("Không thể gửi lại mã OTP");

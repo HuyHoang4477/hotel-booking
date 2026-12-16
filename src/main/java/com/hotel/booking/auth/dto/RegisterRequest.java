@@ -22,7 +22,7 @@ public class RegisterRequest {
     @Size(min = 8, max = 100, message = "Mat khau phai tu 8 ky tu tro len")
     private String password;
 
-    @Pattern(regexp = "$|^[0-9+ ]{8,15}$", message = "So dien thoai khong hop le")
+    @Pattern(regexp = "^$|^[0-9+ ]{8,15}$", message = "So dien thoai khong hop le")
     private String phone;
 
 }

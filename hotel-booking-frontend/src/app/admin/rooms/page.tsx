@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { roomApi, roomTypeApi, hotelApi } from "@/lib/api/endpoints";
 import type { RoomResponse, RoomTypeResponse, HotelResponse } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
 
 const STATUS_COLORS: Record<string, string> = {
     AVAILABLE: "badge-success",
@@ -19,6 +20,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function AdminRoomsPage() {
+    const { toast } = useToast();
     const [rooms, setRooms] = useState<RoomResponse[]>([]);
     const [roomTypes, setRoomTypes] = useState<RoomTypeResponse[]>([]);
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
@@ -32,44 +34,56 @@ export default function AdminRoomsPage() {
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
     useEffect(() => {
-        hotelApi.list().then(setHotels);
-    }, []);
+        hotelApi.list()
+            .then(setHotels)
+            .catch((err) => toast("error", err instanceof Error ? err.message : "Không thể tải danh sách khách sạn"));
+    }, [toast]);
 
     useEffect(() => {
-        roomTypeApi.list(selectedHotelId).then(setRoomTypes);
-    }, [selectedHotelId]);
+        roomTypeApi.list(selectedHotelId)
+            .then(setRoomTypes)
+            .catch((err) => toast("error", err instanceof Error ? err.message : "Không thể tải danh sách loại phòng"));
+    }, [selectedHotelId, toast]);
 
     useEffect(() => {
         if (selectedRoomTypeId) {
             setLoading(true);
-            roomApi.listByRoomType(selectedRoomTypeId, token).then(setRooms).finally(() => setLoading(false));
+            roomApi.listByRoomType(selectedRoomTypeId, token)
+                .then(setRooms)
+                .catch((err) => toast("error", err instanceof Error ? err.message : "Không thể tải danh sách phòng"))
+                .finally(() => setLoading(false));
         } else {
             setRooms([]);
             setLoading(false);
         }
-    }, [selectedRoomTypeId]);
+    }, [selectedRoomTypeId, toast]);
 
     const handleCreate = async (e: React.FormEvent) => {
         e.preventDefault(); setSaving(true);
         try {
             await roomApi.create({ roomTypeId: form.roomTypeId || selectedRoomTypeId!, roomNumber: form.roomNumber, floor: form.floor }, token);
+            toast("success", "Đã thêm phòng mới");
             setShowForm(false);
             if (selectedRoomTypeId) {
                 const data = await roomApi.listByRoomType(selectedRoomTypeId, token);
                 setRooms(data);
             }
-        } catch (err) { console.error(err); }
-        finally { setSaving(false); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể thêm phòng");
+        } finally { setSaving(false); }
     };
 
     const handleStatusChange = async (roomId: number, newStatus: string) => {
         try {
-            await roomApi.updateStatus(roomId, { status: newStatus as any }, token);
+            await roomApi.updateStatus(roomId, { status: newStatus as RoomResponse["status"] }, token);
+            toast("success", "Đã cập nhật trạng thái phòng");
             if (selectedRoomTypeId) {
                 const data = await roomApi.listByRoomType(selectedRoomTypeId, token);
                 setRooms(data);
             }
-        } catch (err) { console.error(err); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể đổi trạng thái phòng");
+        }
     };
 
     return (

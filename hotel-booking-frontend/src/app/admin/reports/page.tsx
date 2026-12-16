@@ -3,24 +3,38 @@
 import { useEffect, useState } from "react";
 import { reportApi, hotelApi } from "@/lib/api/endpoints";
 import type { OccupancyReportResponse, HotelResponse, ReportGroupBy } from "@/lib/api/types";
+import { useToast } from "@/components/Toast";
+
+function formatLocalDate(d: Date) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export default function AdminReportsPage() {
+    const { toast } = useToast();
     const [hotels, setHotels] = useState<HotelResponse[]>([]);
     const [selectedHotelId, setSelectedHotelId] = useState<number>(0);
     const [groupBy, setGroupBy] = useState<ReportGroupBy>("MONTH");
-    const [from, setFrom] = useState(() => { const d = new Date(); d.setFullYear(d.getFullYear() - 1); return d.toISOString().slice(0, 10); });
-    const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10));
+    const [from, setFrom] = useState(() => {
+        const now = new Date();
+        return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), 1));
+    });
+    const [to, setTo] = useState(() => {
+        const now = new Date();
+        return formatLocalDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30));
+    });
     const [report, setReport] = useState<OccupancyReportResponse | null>(null);
     const [loading, setLoading] = useState(false);
 
     const token = ""; // HttpOnly session is attached by the Next.js API proxy.
 
     useEffect(() => {
-        hotelApi.list().then((data) => {
-            setHotels(data);
-            if (data.length > 0) setSelectedHotelId(data[0].id);
-        });
-    }, []);
+        hotelApi.list()
+            .then((data) => {
+                setHotels(data);
+                if (data.length > 0) setSelectedHotelId(data[0].id);
+            })
+            .catch((err) => toast("error", err instanceof Error ? err.message : "Không thể tải danh sách khách sạn"));
+    }, [toast]);
 
     const loadReport = async () => {
         if (!selectedHotelId) return;
@@ -28,11 +42,12 @@ export default function AdminReportsPage() {
         try {
             const data = await reportApi.occupancy({ hotelId: selectedHotelId, groupBy, from, to }, token);
             setReport(data);
-        } catch (err) { console.error(err); }
-        finally { setLoading(false); }
+        } catch (err) {
+            toast("error", err instanceof Error ? err.message : "Không thể tải báo cáo occupancy");
+        } finally { setLoading(false); }
     };
 
-    useEffect(() => { if (selectedHotelId) loadReport(); }, [selectedHotelId, groupBy, from, to]);
+    useEffect(() => { if (selectedHotelId) void loadReport(); }, [selectedHotelId, groupBy, from, to]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const maxRate = report ? Math.max(...report.periods.map(p => p.occupancyRatePercent), 1) : 100;
 

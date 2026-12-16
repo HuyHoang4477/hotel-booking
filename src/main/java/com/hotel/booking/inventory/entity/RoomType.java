@@ -56,6 +56,10 @@ public class RoomType extends BaseEntity {
     private String imageUrl;
 
     @Builder.Default
+    @Column(name = "is_active", nullable = false)
+    private boolean active = true;
+
+    @Builder.Default
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
             name = "room_type_amenity",

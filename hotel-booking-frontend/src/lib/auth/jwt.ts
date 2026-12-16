@@ -18,7 +18,6 @@ export interface JwtPayload {
     sub: string; // email
     uid: number;
     role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN";
-    hid?: number; // assignedHotelId - chi co voi STAFF
     type: "ACCESS" | "REFRESH";
     iat: number;
     exp: number;

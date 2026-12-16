@@ -5,23 +5,29 @@ import com.hotel.booking.availability.repository.RoomAvailabilityRepository;
 import com.hotel.booking.common.exception.InvalidDateRangeException;
 import com.hotel.booking.common.exception.OutOfStockException;
 import com.hotel.booking.config.AvailabilityProperties;
+import com.hotel.booking.inventory.entity.RoomStatus;
 import com.hotel.booking.inventory.entity.RoomType;
 import com.hotel.booking.inventory.repository.RoomRepository;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Trung tam cua Phan he Ma tran Phong trong (muc 2.2) va la noi hien thuc
  * hoa lop khoa du lieu chong Race Condition (muc 2.4 - lop Pessimistic Lock
- * o DB, dung cho luc confirm booking that su, khac voi Redis soft-lock 10
- * phut se lam o buoc Booking & Locking).
+ * o DB).
  */
 @Service
 public class AvailabilityService {
+
+    public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final RoomAvailabilityRepository availabilityRepository;
     private final RoomTypeRepository roomTypeRepository;
@@ -40,27 +46,23 @@ public class AvailabilityService {
 
     /**
      * Dong bo lai so luong phong (total_count) cho 1 RoomType trong toan bo
-     * "horizon" (vd 365 ngay ke tu hom nay), dua tren so dong Room hien co
-     * trong bang `room`. Goi ham nay moi khi Admin them/xoa mot Room.
-     *
-     * - Ngay chua co du lieu -> tao moi voi total=available=soLuongPhongHienTai
-     * - Ngay da co du lieu -> dieu chinh total theo delta, available cong/tru
-     *   theo dung delta do (khong dam den phan da bi dat/giu cho)
+     * "horizon" (vd 365 ngay ke tu hom nay), chi dem cac phong KHONG bao tri
+     * (status != MAINTENANCE).
      */
     @Transactional
     public void syncCapacityForRoomType(Long roomTypeId) {
         RoomType roomType = roomTypeRepository.findById(roomTypeId)
                 .orElseThrow(() -> new IllegalArgumentException("RoomType khong ton tai: " + roomTypeId));
 
-        long currentRoomCount = roomRepository.countByRoomTypeId(roomTypeId);
-        LocalDate from = LocalDate.now();
+        long currentRoomCount = roomRepository.countByRoomTypeIdAndStatusNot(roomTypeId, RoomStatus.MAINTENANCE);
+        LocalDate from = LocalDate.now(BUSINESS_ZONE);
         LocalDate to = from.plusDays(availabilityProperties.getInitHorizonDays());
 
         List<RoomAvailability> existing =
                 availabilityRepository.findByRoomTypeIdAndDateBetweenOrderByDate(roomTypeId, from, to);
 
         var existingByDate = existing.stream()
-                .collect(java.util.stream.Collectors.toMap(RoomAvailability::getDate, ra -> ra));
+                .collect(Collectors.toMap(RoomAvailability::getDate, ra -> ra));
 
         List<RoomAvailability> toSave = new java.util.ArrayList<>();
         for (LocalDate date = from; date.isBefore(to); date = date.plusDays(1)) {
@@ -86,46 +88,60 @@ public class AvailabilityService {
     }
 
     /**
-     * Tim cac RoomType con du phong trong toan bo khoang [checkIn, checkOut).
-     * KHONG khoa du lieu (read-only) - chi phuc vu hien thi ket qua tim kiem,
-     * so luong co the thay doi giua luc search va luc guest bam "Giu phong".
+     * Tim kiem cac RoomType phu hop suc chua trong khoang [checkIn, checkOut).
+     * Su dung batch query tranh N+1. Cac RoomType/Hotel dang bi khoa (active=false)
+     * hoac het phong van duoc tra ve voi minAvailableRooms=0 de giao dien hien thi
+     * trang thai "Het phong" (khong xoa an khoi danh sach).
      */
     @Transactional(readOnly = true)
     public List<RoomTypeAvailabilityResult> search(Long hotelId, LocalDate checkIn, LocalDate checkOut,
                                                    int guests, int roomsRequested) {
         validateDateRange(checkIn, checkOut);
 
-        List<RoomType> candidates = hotelId != null
+        List<RoomType> candidates = (hotelId != null
                 ? roomTypeRepository.findByHotelId(hotelId)
-                : roomTypeRepository.findAll();
+                : roomTypeRepository.findAllWithHotel())
+                .stream()
+                .filter(rt -> rt.getMaxOccupancy() * roomsRequested >= guests)
+                .toList();
+
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        List<Long> roomTypeIds = candidates.stream().map(RoomType::getId).toList();
+        Map<Long, List<RoomAvailability>> availabilityByRoomType = availabilityRepository
+                .findByRoomTypeIdInAndDateBetweenOrderByDate(roomTypeIds, checkIn, checkOut.minusDays(1))
+                .stream()
+                .collect(Collectors.groupingBy(ra -> ra.getRoomType().getId()));
 
         return candidates.stream()
-                .filter(rt -> rt.getMaxOccupancy() >= guests)
-                .map(rt -> evaluate(rt, checkIn, checkOut, roomsRequested))
-                .filter(java.util.Objects::nonNull)
+                .map(rt -> evaluate(rt, checkIn, checkOut, roomsRequested,
+                        availabilityByRoomType.getOrDefault(rt.getId(), Collections.emptyList())))
                 .toList();
     }
 
     private RoomTypeAvailabilityResult evaluate(RoomType roomType, LocalDate checkIn, LocalDate checkOut,
-                                                int roomsRequested) {
+                                                int roomsRequested, List<RoomAvailability> rows) {
         long expectedDays = java.time.temporal.ChronoUnit.DAYS.between(checkIn, checkOut);
-        List<RoomAvailability> rows = availabilityRepository
-                .findByRoomTypeIdAndDateBetweenOrderByDate(roomType.getId(), checkIn, checkOut.minusDays(1));
 
-        // Thieu du lieu (chua duoc sync/khoi tao het horizon) -> coi nhu khong the ban de an toan
-        if (rows.size() != expectedDays) {
-            return null;
-        }
+        boolean sellable = roomType.isActive()
+                && roomType.getHotel() != null
+                && !Boolean.FALSE.equals(roomType.getHotel().getActive());
 
-        int minAvailable = rows.stream().mapToInt(RoomAvailability::getAvailableCount).min().orElse(0);
-        if (minAvailable < roomsRequested) {
-            return null;
+        int minAvailable;
+        if (!sellable || rows.size() != expectedDays) {
+            minAvailable = 0;
+        } else {
+            minAvailable = rows.stream().mapToInt(RoomAvailability::getAvailableCount).min().orElse(0);
         }
 
         BigDecimal pricePerNight = roomType.getBasePricePerNight() != null
                 ? roomType.getBasePricePerNight()
                 : BigDecimal.ZERO;
-        BigDecimal totalPrice = pricePerNight.multiply(BigDecimal.valueOf(expectedDays));
+        BigDecimal totalPrice = pricePerNight
+                .multiply(BigDecimal.valueOf(expectedDays))
+                .multiply(BigDecimal.valueOf(roomsRequested));
 
         return new RoomTypeAvailabilityResult(
                 roomType.getHotel().getId(),
@@ -142,11 +158,7 @@ public class AvailabilityService {
     }
 
     /**
-     * Tru kho THAT SU (dung khi confirm booking, sau khi thanh toan thanh
-     * cong - se noi voi BookingService o buoc sau). Dung Pessimistic Lock
-     * (SELECT ... FOR UPDATE) de dam bao dung 1 request thanh cong khi
-     * nhieu request cung tranh chap phong cuoi cung - day la phan demo
-     * trong tam cua toan bo he thong (muc 2.4 / muc 9 tai lieu thiet ke).
+     * Tru kho THAT SU bang Pessimistic Lock (SELECT ... FOR UPDATE).
      */
     @Transactional
     public void reserve(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, int quantity) {
@@ -171,14 +183,25 @@ public class AvailabilityService {
 
     /**
      * Hoan lai kho khi booking bi huy hoac het han giu cho (Session Timeout).
-     * Cung dung Pessimistic Lock de tranh cong don sai khi hoan kho dong thoi
-     * voi 1 request reserve() khac dang chay.
+     * KHONG chan checkIn < today de tranh loi khi huy/het han booking qua nua dem;
+     * chi hoan kho cho cac dem tu max(checkIn, today) den checkOut.
      */
     @Transactional
     public void release(Long roomTypeId, LocalDate checkIn, LocalDate checkOut, int quantity) {
-        validateDateRange(checkIn, checkOut);
+        if (checkIn == null || checkOut == null) {
+            throw new InvalidDateRangeException("checkIn/checkOut khong duoc de trong");
+        }
+        if (!checkOut.isAfter(checkIn)) {
+            throw new InvalidDateRangeException("checkOut phai sau checkIn");
+        }
 
-        List<RoomAvailability> rows = availabilityRepository.lockForUpdate(roomTypeId, checkIn, checkOut);
+        LocalDate today = LocalDate.now(BUSINESS_ZONE);
+        LocalDate effectiveFrom = checkIn.isBefore(today) ? today : checkIn;
+        if (!checkOut.isAfter(effectiveFrom)) {
+            return;
+        }
+
+        List<RoomAvailability> rows = availabilityRepository.lockForUpdate(roomTypeId, effectiveFrom, checkOut);
         for (RoomAvailability ra : rows) {
             int newAvailable = Math.min(ra.getTotalCount(), ra.getAvailableCount() + quantity);
             ra.setAvailableCount(newAvailable);
@@ -193,7 +216,7 @@ public class AvailabilityService {
         if (!checkOut.isAfter(checkIn)) {
             throw new InvalidDateRangeException("checkOut phai sau checkIn");
         }
-        if (checkIn.isBefore(LocalDate.now())) {
+        if (checkIn.isBefore(LocalDate.now(BUSINESS_ZONE))) {
             throw new InvalidDateRangeException("checkIn khong duoc o qua khu");
         }
     }

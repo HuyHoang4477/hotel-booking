@@ -13,20 +13,24 @@ interface RoomTypeCardProps {
     room: AvailabilitySearchResponse;
     checkIn: string;
     checkOut: string;
+    guests?: number;
+    rooms?: number;
 }
 
-export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
-    const bookUrl = `/book?roomTypeId=${room.roomTypeId}&checkIn=${checkIn}&checkOut=${checkOut}&guestCount=${room.standardOccupancy}`;
+export function RoomTypeCard({ room, checkIn, checkOut, guests, rooms = 1 }: RoomTypeCardProps) {
+    const selectedGuests = guests && guests > 0 ? guests : room.standardOccupancy;
+    const isSoldOut = room.availableRooms <= 0 || room.availableRooms < rooms;
+    const bookUrl = `/book?roomTypeId=${room.roomTypeId}&checkIn=${checkIn}&checkOut=${checkOut}&guestCount=${selectedGuests}&roomCount=${rooms}`;
 
     return (
-        <div className="card overflow-hidden flex flex-col group transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
+        <div className={`card overflow-hidden flex flex-col group transition-all duration-300 ${isSoldOut ? "opacity-85" : "hover:shadow-xl hover:-translate-y-1"}`}>
             {/* Room Image */}
             <div className="relative h-48 w-full overflow-hidden bg-navy-900">
                 {room.imageUrl ? (
                     <img
                         src={room.imageUrl}
                         alt={room.roomTypeName}
-                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        className={`h-full w-full object-cover transition-transform duration-500 ${isSoldOut ? "grayscale-[40%]" : "group-hover:scale-105"}`}
                         loading="lazy"
                     />
                 ) : (
@@ -37,6 +41,12 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
                     </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
+
+                {isSoldOut && (
+                    <div className="absolute top-3 left-3 rounded-full bg-danger-600 px-3 py-1 text-xs font-semibold text-white shadow">
+                        Hết phòng
+                    </div>
+                )}
 
                 <div className="absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
                     {room.standardOccupancy}–{room.maxOccupancy} khách
@@ -64,24 +74,31 @@ export function RoomTypeCard({ room, checkIn, checkOut }: RoomTypeCardProps) {
                         <p className="mt-0.5 font-bold text-navy-800 text-xs sm:text-sm">{room.nights} đêm</p>
                     </div>
                     <div className="rounded-xl bg-gray-50 px-2 py-2">
-                        <p className="text-[11px] text-gray-500">Còn trống</p>
-                        <p className={`mt-0.5 font-bold text-xs sm:text-sm ${room.availableRooms <= 2 ? "text-danger-600" : "text-success-600"}`}>
-                            {room.availableRooms} phòng
+                        <p className="text-[11px] text-gray-500">Tình trạng</p>
+                        <p className={`mt-0.5 font-bold text-xs sm:text-sm ${isSoldOut || room.availableRooms <= 2 ? "text-danger-600" : "text-success-600"}`}>
+                            {room.availableRooms <= 0 ? "Hết phòng" : `${room.availableRooms} phòng`}
                         </p>
                     </div>
                 </div>
 
                 <div className="mt-5 flex items-center justify-between border-t border-gray-100 pt-4">
                     <div>
-                        <p className="text-xs text-gray-500">Tổng cộng ({room.nights} đêm)</p>
+                        <p className="text-xs text-gray-500">
+                            Tổng cộng ({room.nights} đêm{rooms > 1 ? ` × ${rooms} phòng` : ""})
+                        </p>
                         <p className="text-lg font-bold text-navy-900">{formatPrice(room.totalPrice)}</p>
                     </div>
-                    <Link href={bookUrl} className="btn-primary">
-                        Đặt ngay
-                    </Link>
+                    {isSoldOut ? (
+                        <button type="button" disabled className="btn-secondary cursor-not-allowed">
+                            Hết phòng
+                        </button>
+                    ) : (
+                        <Link href={bookUrl} className="btn-primary">
+                            Đặt ngay
+                        </Link>
+                    )}
                 </div>
             </div>
         </div>
     );
 }
-

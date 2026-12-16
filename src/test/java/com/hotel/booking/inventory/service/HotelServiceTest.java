@@ -2,6 +2,7 @@ package com.hotel.booking.inventory.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import com.hotel.booking.common.exception.ResourceNotFoundException;
@@ -112,6 +113,19 @@ class HotelServiceTest {
 
             assertThatThrownBy(() -> hotelService.findById(999L))
                     .isInstanceOf(ResourceNotFoundException.class);
+        }
+
+        @Test
+        @DisplayName("BUG-005: toggleActive() khoa va mo khoa khach san (khong xoa)")
+        void toggleActive_KhoaVaMoKhoa() {
+            when(hotelRepository.findByIdWithImages(1L)).thenReturn(Optional.of(hotel1));
+            when(hotelRepository.save(any(Hotel.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            Hotel locked = hotelService.toggleActive(1L);
+            assertThat(locked.getActive()).isFalse();
+
+            Hotel unlocked = hotelService.toggleActive(1L);
+            assertThat(unlocked.getActive()).isTrue();
         }
     }
 }

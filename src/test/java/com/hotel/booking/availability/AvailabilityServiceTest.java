@@ -227,6 +227,26 @@ class AvailabilityServiceTest {
 
             verify(availabilityRepository).saveAll(any());
         }
+
+        @Test
+        @DisplayName("BUG-003: Hoan kho booking co checkIn o qua khu (qua nua dem) -> chi hoan tu hom nay, khong nem loi")
+        void hoanKhoQuaNuaDem_KhongLoi() {
+            LocalDate today = LocalDate.now(AvailabilityService.BUSINESS_ZONE);
+            LocalDate yesterday = today.minusDays(1);
+            LocalDate tomorrow = today.plusDays(1);
+
+            RoomAvailability todayRow = RoomAvailability.builder()
+                    .roomType(roomType).date(today)
+                    .totalCount(5).availableCount(2).build();
+
+            when(availabilityRepository.lockForUpdate(10L, today, tomorrow))
+                    .thenReturn(List.of(todayRow));
+
+            availabilityService.release(10L, yesterday, tomorrow, 1);
+
+            assertThat(todayRow.getAvailableCount()).isEqualTo(3);
+            verify(availabilityRepository).saveAll(any());
+        }
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -247,8 +267,8 @@ class AvailabilityServiceTest {
                     .totalCount(5).availableCount(2).build();
 
             when(roomTypeRepository.findByHotelId(1L)).thenReturn(List.of(roomType));
-            when(availabilityRepository.findByRoomTypeIdAndDateBetweenOrderByDate(
-                    10L, checkIn, checkOut.minusDays(1)))
+            when(availabilityRepository.findByRoomTypeIdInAndDateBetweenOrderByDate(
+                    List.of(10L), checkIn, checkOut.minusDays(1)))
                     .thenReturn(List.of(day1, day2));
 
             var results = availabilityService.search(1L, checkIn, checkOut, 2, 1);
@@ -256,14 +276,49 @@ class AvailabilityServiceTest {
             assertThat(results).hasSize(1);
             assertThat(results.get(0).roomTypeName()).isEqualTo("Suite");
             assertThat(results.get(0).minAvailableRooms()).isEqualTo(2);  // min(3, 2) = 2
+            assertThat(results.get(0).totalPrice()).isEqualByComparingTo("1600000");
         }
 
         @Test
-        @DisplayName("So khach > maxOccupancy -> khong xuat hien (bi filter)")
+        @DisplayName("BUG-004/005: Loai phong bi dong ban -> van hien thi trong ket qua voi availableRooms=0 (Het phong)")
+        void loaiPhongBiDongBan_HienThiHetPhong() {
+            roomType.setActive(false);
+            when(roomTypeRepository.findByHotelId(1L)).thenReturn(List.of(roomType));
+            when(availabilityRepository.findByRoomTypeIdInAndDateBetweenOrderByDate(
+                    List.of(10L), checkIn, checkOut.minusDays(1)))
+                    .thenReturn(List.of());
+
+            var results = availabilityService.search(1L, checkIn, checkOut, 2, 1);
+
+            assertThat(results).hasSize(1);
+            assertThat(results.get(0).minAvailableRooms()).isEqualTo(0);
+        }
+
+        @Test
+        @DisplayName("BUG-013: Tim nhieu phong (rooms=2) -> tong gia nhan voi so phong")
+        void timNhieuPhong_TongGiaNhanSoPhong() {
+            RoomAvailability day1 = RoomAvailability.builder()
+                    .roomType(roomType).date(checkIn).totalCount(5).availableCount(4).build();
+            RoomAvailability day2 = RoomAvailability.builder()
+                    .roomType(roomType).date(checkIn.plusDays(1)).totalCount(5).availableCount(4).build();
+
+            when(roomTypeRepository.findByHotelId(1L)).thenReturn(List.of(roomType));
+            when(availabilityRepository.findByRoomTypeIdInAndDateBetweenOrderByDate(
+                    List.of(10L), checkIn, checkOut.minusDays(1)))
+                    .thenReturn(List.of(day1, day2));
+
+            var results = availabilityService.search(1L, checkIn, checkOut, 4, 2);
+
+            assertThat(results).hasSize(1);
+            assertThat(results.get(0).totalPrice()).isEqualByComparingTo("3200000"); // 800k * 2 dem * 2 phong
+        }
+
+        @Test
+        @DisplayName("So khach > maxOccupancy * rooms -> khong xuat hien (bi filter)")
         void khongTimThay_SoKhachVuotMax() {
             when(roomTypeRepository.findByHotelId(1L)).thenReturn(List.of(roomType));
 
-            // maxOccupancy = 3, nhung tim voi 5 khach
+            // maxOccupancy = 3, nhung tim voi 5 khach, 1 phong
             var results = availabilityService.search(1L, checkIn, checkOut, 5, 1);
 
             assertThat(results).isEmpty();

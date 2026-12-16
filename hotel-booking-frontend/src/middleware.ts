@@ -2,18 +2,17 @@ import { NextRequest, NextResponse } from "next/server";
 import { decodeJwtPayload, isExpired } from "@/lib/auth/jwt";
 
 const ACCESS_TOKEN_COOKIE = "hbs_access_token";
+const REFRESH_TOKEN_COOKIE = "hbs_refresh_token";
 
 /**
- * Ma tran bao ve route - phai khop voi ma tran vai tro muc 6.1 tai lieu
- * thiet ke backend:
- *  - /account/**  -> GUEST, STAFF, ADMIN (ai dang nhap cung xem duoc trang tai khoan)
+ * Ma tran bao ve route (UX-level redirect som):
+ *  - /account/**  -> GUEST, STAFF, ADMIN
  *  - /staff/**    -> STAFF, ADMIN
  *  - /admin/**    -> chi ADMIN
  *
- * LUU Y: day CHI LA UX-level protection (redirect som, tranh nguoi dung
- * thay trang bi chan sau khi da render). Quyen truy cap DU LIEU THAT SU
- * van do backend quyet dinh qua @PreAuthorize tren tung API - xem
- * jwt.ts de biet ly do middleware khong the (va khong nen) la lop bao mat.
+ * Neu access token vua het han (sau 30 phut) nhung refresh token (7 ngay) van
+ * con han voi role hop le, cho phep di qua de cac Route Handler tu dong refresh
+ * phien ma khong da nguoi dung ra /login dot ngot.
  */
 const ROUTE_RULES: { prefix: string; allowedRoles: string[] }[] = [
     { prefix: "/admin", allowedRoles: ["ROLE_ADMIN"] },
@@ -28,15 +27,24 @@ export function middleware(request: NextRequest) {
         return NextResponse.next();
     }
 
-    const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
-    const payload = token ? decodeJwtPayload(token) : null;
-    const authorized = payload && payload.type === "ACCESS" && !isExpired(payload)
-        && rule.allowedRoles.includes(payload.role);
+    const accessToken = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
+    const accessPayload = accessToken ? decodeJwtPayload(accessToken) : null;
+    const accessValid =
+        accessPayload &&
+        accessPayload.type === "ACCESS" &&
+        !isExpired(accessPayload) &&
+        rule.allowedRoles.includes(accessPayload.role);
 
-    if (!authorized) {
+    const refreshToken = request.cookies.get(REFRESH_TOKEN_COOKIE)?.value;
+    const refreshPayload = refreshToken ? decodeJwtPayload(refreshToken) : null;
+    const refreshValid =
+        refreshPayload &&
+        refreshPayload.type === "REFRESH" &&
+        !isExpired(refreshPayload) &&
+        rule.allowedRoles.includes(refreshPayload.role);
+
+    if (!accessValid && !refreshValid) {
         const loginUrl = new URL("/login", request.url);
-        // Giu nguyen ca query string (vi du /book?roomTypeId=...) de sau khi
-        // dang nhap xong, nguoi dung quay lai dung trang voi du lua chon ban dau.
         loginUrl.searchParams.set("redirectTo", request.nextUrl.pathname + request.nextUrl.search);
         return NextResponse.redirect(loginUrl);
     }

@@ -10,8 +10,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.hotel.booking.auth.dto.AuthResponse;
+import com.hotel.booking.auth.dto.ChangePasswordRequest;
 import com.hotel.booking.auth.dto.LoginRequest;
+import com.hotel.booking.auth.dto.ProfileResponse;
 import com.hotel.booking.auth.dto.RegisterRequest;
+import com.hotel.booking.auth.dto.ResetPasswordRequest;
+import com.hotel.booking.auth.dto.UpdateProfileRequest;
 import com.hotel.booking.common.exception.AccountLockedException;
 import com.hotel.booking.common.exception.AccountNotVerifiedException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
@@ -451,6 +455,155 @@ class AuthServiceTest {
             // KHONG gui OTP cho user da active
             verify(otpService, never()).generate(anyString(), anyString());
             verify(emailService, never()).sendOtpEmail(anyString(), anyString(), anyString());
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //   NHOM TEST: QUEN MAT KHAU & DAT LAI MAT KHAU
+    // ═══════════════════════════════════════════════════════════
+    @Nested
+    @DisplayName("forgotPassword() & resetPassword() - Quen mat khau")
+    class PasswordResetTests {
+
+        @Test
+        @DisplayName("forgotPassword() voi tai khoan ACTIVE -> sinh OTP PASSWORD_RESET va gui email")
+        void forgotPassword_ActiveUser_SendsResetOtp() {
+            User activeUser = User.builder()
+                    .fullName("Reset User")
+                    .email("reset@gmail.com")
+                    .passwordHash("oldHash")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            activeUser.setId(600L);
+
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(activeUser));
+            when(otpService.generate(OtpPurpose.PASSWORD_RESET, "reset@gmail.com")).thenReturn("998877");
+
+            authService.forgotPassword("  RESET@Gmail.com ");
+
+            verify(otpService).generate(OtpPurpose.PASSWORD_RESET, "reset@gmail.com");
+            verify(emailService).sendPasswordResetOtpEmail("reset@gmail.com", "Reset User", "998877");
+        }
+
+        @Test
+        @DisplayName("forgotPassword() voi email khong ton tai -> bo qua im lang, khong gui OTP")
+        void forgotPassword_UnknownEmail_SilentReturn() {
+            when(userRepository.findByEmail("unknown@gmail.com")).thenReturn(Optional.empty());
+
+            authService.forgotPassword("unknown@gmail.com");
+
+            verify(otpService, never()).generate(anyString(), anyString());
+            verify(emailService, never()).sendPasswordResetOtpEmail(anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("resetPassword() hop le -> xac thuc OTP PASSWORD_RESET va luu mat khau moi")
+        void resetPassword_ValidOtp_UpdatesPassword() {
+            User activeUser = User.builder()
+                    .fullName("Reset User")
+                    .email("reset@gmail.com")
+                    .passwordHash("oldHash")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            activeUser.setId(601L);
+
+            ResetPasswordRequest req = new ResetPasswordRequest();
+            req.setEmail("reset@gmail.com");
+            req.setOtpCode("998877");
+            req.setNewPassword("NewStrongPass123");
+
+            when(userRepository.findByEmail("reset@gmail.com")).thenReturn(Optional.of(activeUser));
+            when(passwordEncoder.encode("NewStrongPass123")).thenReturn("$2a$newHash");
+
+            authService.resetPassword(req);
+
+            verify(otpService).verify(OtpPurpose.PASSWORD_RESET, "reset@gmail.com", "998877");
+            assertThat(activeUser.getPasswordHash()).isEqualTo("$2a$newHash");
+            verify(userRepository).save(activeUser);
+        }
+    }
+
+    // ═══════════════════════════════════════════════════════════
+    //   NHOM TEST: HO SO CA NHAN & DOI MAT KHAU
+    // ═══════════════════════════════════════════════════════════
+    @Nested
+    @DisplayName("Profile & changePassword() - Quan ly tai khoan")
+    class ProfileAndPasswordTests {
+
+        @Test
+        @DisplayName("updateProfile() cap nhat ho ten va so dien thoai")
+        void updateProfile_UpdatesFields() {
+            User user = User.builder()
+                    .fullName("Old Name")
+                    .email("user@gmail.com")
+                    .phone("0900000000")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            user.setId(700L);
+
+            UpdateProfileRequest req = new UpdateProfileRequest();
+            req.setFullName("  Nguyen Minh Anh  ");
+            req.setPhone(" 0987654321 ");
+
+            when(userRepository.findById(700L)).thenReturn(Optional.of(user));
+            when(userRepository.save(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+
+            ProfileResponse res = authService.updateProfile(700L, req);
+
+            assertThat(res.fullName()).isEqualTo("Nguyen Minh Anh");
+            assertThat(res.phone()).isEqualTo("0987654321");
+            assertThat(res.email()).isEqualTo("user@gmail.com");
+        }
+
+        @Test
+        @DisplayName("changePassword() dung mat khau hien tai -> luu mat khau moi")
+        void changePassword_CorrectCurrentPassword_UpdatesHash() {
+            User user = User.builder()
+                    .fullName("User")
+                    .email("user@gmail.com")
+                    .passwordHash("$2a$current")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            user.setId(701L);
+
+            ChangePasswordRequest req = new ChangePasswordRequest();
+            req.setCurrentPassword("OldPass123");
+            req.setNewPassword("NewPass456");
+
+            when(userRepository.findById(701L)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("OldPass123", "$2a$current")).thenReturn(true);
+            when(passwordEncoder.encode("NewPass456")).thenReturn("$2a$new");
+
+            authService.changePassword(701L, req);
+
+            assertThat(user.getPasswordHash()).isEqualTo("$2a$new");
+            verify(userRepository).save(user);
+        }
+
+        @Test
+        @DisplayName("changePassword() sai mat khau hien tai -> nem InvalidCredentialsException")
+        void changePassword_WrongCurrentPassword_Throws() {
+            User user = User.builder()
+                    .passwordHash("$2a$current")
+                    .status(UserStatus.ACTIVE)
+                    .role(guestRole)
+                    .build();
+            user.setId(702L);
+
+            ChangePasswordRequest req = new ChangePasswordRequest();
+            req.setCurrentPassword("WrongPass");
+            req.setNewPassword("NewPass456");
+
+            when(userRepository.findById(702L)).thenReturn(Optional.of(user));
+            when(passwordEncoder.matches("WrongPass", "$2a$current")).thenReturn(false);
+
+            assertThatThrownBy(() -> authService.changePassword(702L, req))
+                    .isInstanceOf(InvalidCredentialsException.class);
+            verify(userRepository, never()).save(any());
         }
     }
 }

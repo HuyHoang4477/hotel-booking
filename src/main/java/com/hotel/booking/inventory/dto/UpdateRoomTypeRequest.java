@@ -34,4 +34,6 @@ public class UpdateRoomTypeRequest {
     private BigDecimal basePricePerNight;
 
     private String imageUrl;
+
+    private Boolean active;
 }

@@ -6,9 +6,12 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Date;
@@ -21,6 +24,7 @@ import java.util.Date;
  */
 @Component
 public class JwtTokenProvider {
+    private static final Logger log = LoggerFactory.getLogger(JwtTokenProvider.class);
     private static final String CLAIM_USER_ID = "uid";
     private static final String CLAIM_ROLE = "role";
     private static final String CLAIM_TYPE = "type";
@@ -30,7 +34,10 @@ public class JwtTokenProvider {
 
     public JwtTokenProvider(JwtProperties jwtProperties) {
         this.jwtProperties = jwtProperties;
-        this.signingKey = Keys.hmacShaKeyFor(jwtProperties.getSecret().getBytes());
+        if (jwtProperties.getSecret() == null || jwtProperties.getSecret().startsWith("change-this-secret")) {
+            log.warn("CANH BAO BAO MAT: Dang dung JWT_SECRET mac dinh! Hay cau hinh bien moi truong JWT_SECRET truoc khi deploy production.");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(jwtProperties.getSecret().getBytes(StandardCharsets.UTF_8));
     }
 
     public String generateAccessToken(Long userId, String email, String role){

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 interface SearchFormProps {
     defaultCheckIn?: string;
@@ -13,15 +13,30 @@ interface SearchFormProps {
     className?: string;
 }
 
+function formatLocalDate(date: Date): string {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, "0");
+    const day = String(date.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+}
+
+function addDaysToIsoDate(isoDate: string, days: number): string | null {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
+    if (!match) return null;
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    if (Number.isNaN(date.getTime())) return null;
+    date.setDate(date.getDate() + days);
+    return formatLocalDate(date);
+}
+
 function getDefaultDates() {
     const today = new Date();
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const dayAfter = new Date(today);
-    dayAfter.setDate(dayAfter.getDate() + 2);
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+    const dayAfter = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 2);
     return {
-        checkIn: tomorrow.toISOString().split("T")[0],
-        checkOut: dayAfter.toISOString().split("T")[0],
+        today: formatLocalDate(today),
+        checkIn: formatLocalDate(tomorrow),
+        checkOut: formatLocalDate(dayAfter),
     };
 }
 
@@ -42,8 +57,33 @@ export function SearchForm({
     const [guests, setGuests] = useState(defaultGuests || 2);
     const [rooms, setRooms] = useState(defaultRooms || 1);
 
+    useEffect(() => {
+        if (defaultCheckIn) setCheckIn(defaultCheckIn);
+    }, [defaultCheckIn]);
+
+    useEffect(() => {
+        if (defaultCheckOut) setCheckOut(defaultCheckOut);
+    }, [defaultCheckOut]);
+
+    useEffect(() => {
+        if (defaultGuests) setGuests(defaultGuests);
+    }, [defaultGuests]);
+
+    useEffect(() => {
+        if (defaultRooms) setRooms(defaultRooms);
+    }, [defaultRooms]);
+
+    const handleCheckInChange = (val: string) => {
+        setCheckIn(val);
+        if (val && checkOut && val >= checkOut) {
+            const nextDay = addDaysToIsoDate(val, 1);
+            if (nextDay) setCheckOut(nextDay);
+        }
+    };
+
     const handleSubmit = (e: FormEvent) => {
         e.preventDefault();
+        if (!checkIn || !checkOut) return;
         const params = new URLSearchParams({
             checkIn,
             checkOut,
@@ -54,14 +94,14 @@ export function SearchForm({
         router.push(`/search?${params.toString()}`);
     };
 
-    const today = new Date().toISOString().split("T")[0];
+    const today = defaults.today;
 
     if (compact) {
         return (
             <form onSubmit={handleSubmit} className={`flex flex-wrap items-end gap-3 ${className}`}>
                 <div>
                     <label className="label">Nhận phòng</label>
-                    <input type="date" value={checkIn} onChange={(e) => setCheckIn(e.target.value)} min={today} className="input" required />
+                    <input type="date" value={checkIn} onChange={(e) => handleCheckInChange(e.target.value)} min={today} className="input" required />
                 </div>
                 <div>
                     <label className="label">Trả phòng</label>
@@ -84,14 +124,7 @@ export function SearchForm({
                     <input
                         type="date"
                         value={checkIn}
-                        onChange={(e) => {
-                            setCheckIn(e.target.value);
-                            if (e.target.value >= checkOut) {
-                                const nextDay = new Date(e.target.value);
-                                nextDay.setDate(nextDay.getDate() + 1);
-                                setCheckOut(nextDay.toISOString().split("T")[0]);
-                            }
-                        }}
+                        onChange={(e) => handleCheckInChange(e.target.value)}
                         min={today}
                         className="input"
                         required

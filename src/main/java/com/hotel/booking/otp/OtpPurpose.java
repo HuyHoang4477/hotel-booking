@@ -7,6 +7,7 @@ package com.hotel.booking.otp;
  */
 public final class OtpPurpose {
     public static final String REGISTER = "register";
+    public static final String PASSWORD_RESET = "password_reset";
 
     private OtpPurpose() {}
 }

@@ -1,0 +1,234 @@
+{
+  "startedAt": "2026-10-31T02:39:57.916Z",
+  "base": "http://127.0.0.1:3000/",
+  "paths": [
+    "/api/backend/availability/search?checkIn=2026-11-10&checkOut=2026-11-12&guests=2&rooms=1",
+    "/api/backend/hotels"
+  ],
+  "node": "v24.15.0",
+  "model": "closed-loop, no think time, 80% search / 20% hotels",
+  "durationSeconds": 20,
+  "thresholds": {
+    "p95Ms": 1000,
+    "errorRate": 0.01
+  },
+  "stages": [
+    {
+      "concurrency": 1,
+      "elapsedSeconds": 20.01,
+      "requests": 994,
+      "rps": 49.68,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 994,
+        "p50": 20.11,
+        "p95": 34.5,
+        "p99": 39.46,
+        "max": 49.11
+      },
+      "byPath": [
+        {
+          "n": 795,
+          "p50": 21.88,
+          "p95": 35.11,
+          "p99": 39.9,
+          "max": 49.11
+        },
+        {
+          "n": 199,
+          "p50": 6.39,
+          "p95": 9.48,
+          "p99": 10.94,
+          "max": 11.31
+        }
+      ],
+      "statuses": {
+        "200": 994
+      },
+      "generatorCpuOneCorePercent": 4.5,
+      "pass": true
+    },
+    {
+      "concurrency": 5,
+      "elapsedSeconds": 20.02,
+      "requests": 4021,
+      "rps": 200.86,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 4021,
+        "p50": 24.4,
+        "p95": 41.5,
+        "p99": 57.83,
+        "max": 132.1
+      },
+      "byPath": [
+        {
+          "n": 3216,
+          "p50": 25.79,
+          "p95": 43.29,
+          "p99": 61.96,
+          "max": 132.1
+        },
+        {
+          "n": 805,
+          "p50": 8.59,
+          "p95": 22.19,
+          "p99": 34.71,
+          "max": 85.82
+        }
+      ],
+      "statuses": {
+        "200": 4021
+      },
+      "generatorCpuOneCorePercent": 13,
+      "pass": true
+    },
+    {
+      "concurrency": 10,
+      "elapsedSeconds": 20.02,
+      "requests": 4538,
+      "rps": 226.62,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 4538,
+        "p50": 42.07,
+        "p95": 68.14,
+        "p99": 89.46,
+        "max": 120.87
+      },
+      "byPath": [
+        {
+          "n": 3630,
+          "p50": 44.05,
+          "p95": 69.66,
+          "p99": 90.56,
+          "max": 120.87
+        },
+        {
+          "n": 908,
+          "p50": 28.7,
+          "p95": 55.53,
+          "p99": 70.48,
+          "max": 105.38
+        }
+      ],
+      "statuses": {
+        "200": 4538
+      },
+      "generatorCpuOneCorePercent": 15.1,
+      "pass": true
+    },
+    {
+      "concurrency": 20,
+      "elapsedSeconds": 20.06,
+      "requests": 4881,
+      "rps": 243.31,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 4881,
+        "p50": 76.7,
+        "p95": 121.93,
+        "p99": 151.5,
+        "max": 313.51
+      },
+      "byPath": [
+        {
+          "n": 3904,
+          "p50": 79.14,
+          "p95": 123.99,
+          "p99": 153.53,
+          "max": 313.51
+        },
+        {
+          "n": 977,
+          "p50": 64.04,
+          "p95": 108.49,
+          "p99": 132.17,
+          "max": 196.84
+        }
+      ],
+      "statuses": {
+        "200": 4881
+      },
+      "generatorCpuOneCorePercent": 14,
+      "pass": true
+    },
+    {
+      "concurrency": 40,
+      "elapsedSeconds": 20.08,
+      "requests": 4970,
+      "rps": 247.53,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 4970,
+        "p50": 152.92,
+        "p95": 218.77,
+        "p99": 289.75,
+        "max": 385.96
+      },
+      "byPath": [
+        {
+          "n": 3976,
+          "p50": 155.64,
+          "p95": 220.55,
+          "p99": 292.9,
+          "max": 385.96
+        },
+        {
+          "n": 994,
+          "p50": 141.8,
+          "p95": 204.61,
+          "p99": 276.78,
+          "max": 357.83
+        }
+      ],
+      "statuses": {
+        "200": 4970
+      },
+      "generatorCpuOneCorePercent": 16.3,
+      "pass": true
+    },
+    {
+      "concurrency": 80,
+      "elapsedSeconds": 20.25,
+      "requests": 4813,
+      "rps": 237.71,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 4813,
+        "p50": 318.81,
+        "p95": 454.84,
+        "p99": 680.16,
+        "max": 993.35
+      },
+      "byPath": [
+        {
+          "n": 3850,
+          "p50": 321.5,
+          "p95": 456.81,
+          "p99": 684.19,
+          "max": 993.35
+        },
+        {
+          "n": 963,
+          "p50": 306.06,
+          "p95": 433.59,
+          "p99": 662.79,
+          "max": 734.05
+        }
+      ],
+      "statuses": {
+        "200": 4813
+      },
+      "generatorCpuOneCorePercent": 11.9,
+      "pass": true
+    }
+  ],
+  "completedAt": "2026-10-31T02:42:20.762Z"
+}

@@ -26,6 +26,10 @@ import com.hotel.booking.config.BookingProperties;
 import com.hotel.booking.inventory.entity.Hotel;
 import com.hotel.booking.inventory.entity.RoomType;
 import com.hotel.booking.inventory.repository.RoomTypeRepository;
+import com.hotel.booking.payment.entity.Payment;
+import com.hotel.booking.payment.entity.PaymentMethod;
+import com.hotel.booking.payment.entity.PaymentStatus;
+import com.hotel.booking.payment.repository.PaymentRepository;
 import com.hotel.booking.user.entity.Role;
 import com.hotel.booking.user.entity.RoleName;
 import com.hotel.booking.user.entity.User;
@@ -80,6 +84,7 @@ class BookingServiceTest {
     @Mock private AvailabilityService availabilityService;
     @Mock private RoomLockService roomLockService;
     @Mock private ApplicationEventPublisher eventPublisher;
+    @Mock private PaymentRepository paymentRepository;
 
     // BookingService can MeterRegistry that (khong mock duoc Counter.increment())
     // -> dung SimpleMeterRegistry (in-memory, nhe, khong can spring)
@@ -105,7 +110,7 @@ class BookingServiceTest {
         bookingService = new BookingService(
                 bookingRepository, roomTypeRepository, userRepository,
                 availabilityService, roomLockService, bookingProperties,
-                eventPublisher, meterRegistry);
+                eventPublisher, paymentRepository, meterRegistry);
 
         // Tao du lieu mau
         hotel = Hotel.builder().name("Test Hotel").address("123 Test St").phone("0900000000").active(true).build();
@@ -272,6 +277,87 @@ class BookingServiceTest {
             // KHONG duoc tao booking
             verify(bookingRepository, never()).save(any());
         }
+
+        @Test
+        @DisplayName("BUG-004/005: Khach san hoac loai phong bi khoa -> chan dat phong")
+        void giuPhongThatBai_KhachSanHoacLoaiPhongBiKhoa() {
+            HoldBookingRequest request = taoRequest();
+            roomType.setActive(false);
+            when(roomTypeRepository.findById(10L)).thenReturn(Optional.of(roomType));
+
+            assertThatThrownBy(() -> bookingService.hold(100L, request))
+                    .isInstanceOf(InvalidBookingStateException.class);
+
+            roomType.setActive(true);
+            hotel.setActive(false);
+            assertThatThrownBy(() -> bookingService.hold(100L, request))
+                    .isInstanceOf(InvalidBookingStateException.class);
+        }
+
+        @Test
+        @DisplayName("BUG-011: Loi khi save DB sau reserve() -> van phai nha Redis lock")
+        void giuPhongThatBai_LoiSaveDb_NhaRedisLock() {
+            HoldBookingRequest request = taoRequest();
+            when(roomTypeRepository.findById(10L)).thenReturn(Optional.of(roomType));
+            when(userRepository.findById(100L)).thenReturn(Optional.of(guest));
+            when(roomLockService.tryAcquire(10L, request.getCheckIn(), request.getCheckOut(), 100L))
+                    .thenReturn(true);
+            when(bookingRepository.existsByCode(any())).thenReturn(false);
+            when(bookingRepository.save(any(Booking.class))).thenThrow(new RuntimeException("DB timeout"));
+
+            assertThatThrownBy(() -> bookingService.hold(100L, request))
+                    .isInstanceOf(RuntimeException.class);
+
+            verify(roomLockService).release(10L, request.getCheckIn(), request.getCheckOut(), 100L);
+        }
+
+        @Test
+        @DisplayName("BUG-013: Dat nhieu phong (roomCount=2) -> tru dung 2 phong va tinh gia x2")
+        void giuNhieuPhong_TinhGiaVaTruKhoDung() {
+            HoldBookingRequest request = taoRequest();
+            request.setRoomCount(2);
+            request.setGuestCount(4);
+
+            when(roomTypeRepository.findById(10L)).thenReturn(Optional.of(roomType));
+            when(userRepository.findById(100L)).thenReturn(Optional.of(guest));
+            when(roomLockService.tryAcquire(10L, request.getCheckIn(), request.getCheckOut(), 100L))
+                    .thenReturn(true);
+            when(bookingRepository.existsByCode(any())).thenReturn(false);
+            when(bookingRepository.save(any(Booking.class))).thenAnswer(i -> i.getArgument(0));
+
+            Booking result = bookingService.hold(100L, request);
+
+            assertThat(result.getRoomCount()).isEqualTo(2);
+            assertThat(result.getTotalPrice()).isEqualByComparingTo(new BigDecimal("2000000"));
+            verify(availabilityService).reserve(10L, request.getCheckIn(), request.getCheckOut(), 2);
+        }
+
+        @Test
+        @DisplayName("BUG-021: walkIn() tao giao dich Payment CASH va phat BookingConfirmedEvent")
+        void walkIn_TaoPaymentCashVaPhatEvent() {
+            HoldBookingRequest request = taoRequest();
+            User staff = User.builder().email("staff@test.com").build();
+            staff.setId(200L);
+
+            when(roomTypeRepository.findById(10L)).thenReturn(Optional.of(roomType));
+            when(userRepository.findById(100L)).thenReturn(Optional.of(guest));
+            when(userRepository.findById(200L)).thenReturn(Optional.of(staff));
+            when(bookingRepository.existsByCode(any())).thenReturn(false);
+            when(bookingRepository.save(any(Booking.class))).thenAnswer(inv -> {
+                Booking b = inv.getArgument(0);
+                b.setId(555L);
+                return b;
+            });
+
+            Booking result = bookingService.walkIn(request, 200L, 100L);
+
+            assertThat(result.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+            ArgumentCaptor<Payment> paymentCaptor = ArgumentCaptor.forClass(Payment.class);
+            verify(paymentRepository).save(paymentCaptor.capture());
+            assertThat(paymentCaptor.getValue().getMethod()).isEqualTo(PaymentMethod.CASH);
+            assertThat(paymentCaptor.getValue().getStatus()).isEqualTo(PaymentStatus.SUCCESS);
+            verify(eventPublisher).publishEvent(new com.hotel.booking.notification.event.BookingConfirmedEvent(555L));
+        }
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -351,6 +437,15 @@ class BookingServiceTest {
 
             assertThatThrownBy(() -> bookingService.confirm(999L, 100L))
                     .isInstanceOf(InvalidBookingStateException.class);
+        }
+
+        @Test
+        @DisplayName("BUG-002: confirm() khong duoc danh dau rollback-only cho InvalidBookingStateException de PaymentService giu ban ghi SUCCESS")
+        void confirm_KhongRollbackOuterTransactionKhiInvalidBookingState() throws NoSuchMethodException {
+            var method = BookingService.class.getMethod("confirm", Long.class, Long.class);
+            var tx = method.getAnnotation(org.springframework.transaction.annotation.Transactional.class);
+            assertThat(tx).isNotNull();
+            assertThat(tx.noRollbackFor()).contains(InvalidBookingStateException.class);
         }
     }
 

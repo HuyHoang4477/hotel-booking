@@ -13,9 +13,11 @@ import com.hotel.booking.user.entity.UserStatus;
 import com.hotel.booking.user.repository.RoleRepository;
 import com.hotel.booking.user.repository.UserRepository;
 import java.util.List;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Quan ly user cho Admin: tao STAFF, lock/unlock, gan hotel.
@@ -56,8 +58,9 @@ public class AdminUserService {
      */
     @Transactional
     public User createStaff(CreateStaffRequest request) {
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new EmailAlreadyExistsException(request.getEmail());
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new EmailAlreadyExistsException(normalizedEmail);
         }
 
         Role staffRole = roleRepository.findByName(RoleName.ROLE_STAFF)
@@ -66,11 +69,12 @@ public class AdminUserService {
         Hotel hotel = hotelRepository.findById(request.getAssignedHotelId())
                 .orElseThrow(() -> new ResourceNotFoundException("Hotel", request.getAssignedHotelId()));
 
+        String phone = request.getPhone();
         User user = User.builder()
                 .fullName(request.getFullName().trim())
-                .email(request.getEmail().trim().toLowerCase())
+                .email(normalizedEmail)
                 .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .phone(request.getPhone())
+                .phone(phone == null || phone.isBlank() ? null : phone.trim())
                 .status(UserStatus.ACTIVE)
                 .role(staffRole)
                 .assignedHotel(hotel)
@@ -81,6 +85,14 @@ public class AdminUserService {
 
     @Transactional
     public User toggleLock(Long userId) {
+        return toggleLock(userId, null);
+    }
+
+    @Transactional
+    public User toggleLock(Long userId, Long currentAdminId) {
+        if (currentAdminId != null && currentAdminId.equals(userId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Khong the tu khoa tai khoan cua chinh minh");
+        }
         User user = findById(userId);
         if (user.getStatus() == UserStatus.LOCKED) {
             user.setStatus(UserStatus.ACTIVE);
@@ -93,6 +105,9 @@ public class AdminUserService {
     @Transactional
     public User assignHotel(Long userId, Long hotelId) {
         User user = findById(userId);
+        if (user.getRole() != null && user.getRole().getName() != RoleName.ROLE_STAFF) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Chi duoc gan khach san cho tai khoan STAFF");
+        }
         if (hotelId == null) {
             user.setAssignedHotel(null);
         } else {

@@ -37,6 +37,37 @@ export interface MessageResponse {
     message: string;
 }
 
+export interface ForgotPasswordRequest {
+    email: string;
+}
+
+export interface ResetPasswordRequest {
+    email: string;
+    otpCode: string;
+    newPassword: string;
+}
+
+export interface ChangePasswordRequest {
+    currentPassword: string;
+    newPassword: string;
+}
+
+export interface UpdateProfileRequest {
+    fullName: string;
+    phone?: string;
+}
+
+export interface ProfileResponse {
+    userId: number;
+    fullName: string;
+    email: string;
+    phone?: string;
+    role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN";
+    status: "UNVERIFIED" | "ACTIVE" | "LOCKED";
+    assignedHotelId?: number;
+    assignedHotelName?: string;
+}
+
 // ---------- Inventory ----------
 export interface HotelImageResponse {
     id: number;
@@ -72,6 +103,8 @@ export interface RoomTypeResponse {
     maxOccupancy: number;
     basePricePerNight: number;
     imageUrl?: string;
+    active: boolean;
+    hotelActive?: boolean;
 }
 
 export interface CreateRoomTypeRequest {
@@ -127,6 +160,7 @@ export interface HoldBookingRequest {
     checkIn: string; // yyyy-MM-dd
     checkOut: string; // yyyy-MM-dd
     guestCount: number;
+    roomCount?: number;
 }
 
 export interface BookingResponse {
@@ -138,6 +172,7 @@ export interface BookingResponse {
     checkIn: string;
     checkOut: string;
     guestCount: number;
+    roomCount?: number;
     totalPrice: number;
     status: BookingStatus;
     holdExpiresAt?: string; // ISO instant
@@ -225,6 +260,7 @@ export interface UpdateRoomTypeRequest {
     maxOccupancy: number;
     basePricePerNight: number;
     imageUrl?: string;
+    active?: boolean;
 }
 
 export interface UpdateRoomRequest {
@@ -242,7 +278,7 @@ export interface UserResponse {
     fullName: string;
     email: string;
     phone?: string;
-    status: "PENDING_VERIFICATION" | "ACTIVE" | "LOCKED";
+    status: "UNVERIFIED" | "ACTIVE" | "LOCKED";
     role: "ROLE_GUEST" | "ROLE_STAFF" | "ROLE_ADMIN";
     assignedHotelId?: number;
     assignedHotelName?: string;

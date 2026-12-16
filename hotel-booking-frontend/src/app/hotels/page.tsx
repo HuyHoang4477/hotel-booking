@@ -25,12 +25,12 @@ export default function HotelsPage() {
                 </div>
             ) : (
                 <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {hotels.filter(h => h.active).map((hotel) => {
+                    {hotels.map((hotel) => {
                         const coverImg = hotel.coverImageUrl || (hotel.images && hotel.images.length > 0 ? hotel.images[0].imageUrl : null);
                         const imageCount = hotel.images?.length || (coverImg ? 1 : 0);
 
                         return (
-                            <Link key={hotel.id} href={`/hotels/${hotel.id}`} className="card overflow-hidden group flex flex-col transition-all duration-300 hover:shadow-xl hover:-translate-y-1">
+                            <Link key={hotel.id} href={`/hotels/${hotel.id}`} className={`card overflow-hidden group flex flex-col transition-all duration-300 ${hotel.active ? "hover:shadow-xl hover:-translate-y-1" : "opacity-80"}`}>
                                 {/* Image / Header */}
                                 <div className="relative h-56 w-full overflow-hidden bg-navy-900">
                                     {coverImg ? (
@@ -38,7 +38,7 @@ export default function HotelsPage() {
                                             <img
                                                 src={coverImg}
                                                 alt={hotel.name}
-                                                className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                                className={`h-full w-full object-cover transition-transform duration-500 ${hotel.active ? "group-hover:scale-110" : "grayscale-[45%]"}`}
                                                 loading="lazy"
                                             />
                                             <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent" />
@@ -48,6 +48,12 @@ export default function HotelsPage() {
                                             <svg className="h-12 w-12 text-brand-400 opacity-60" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                                             </svg>
+                                        </div>
+                                    )}
+
+                                    {!hotel.active && (
+                                        <div className="absolute top-3 left-3 rounded-full bg-danger-600 px-3 py-1 text-xs font-semibold text-white shadow">
+                                            Tạm khóa
                                         </div>
                                     )}
 

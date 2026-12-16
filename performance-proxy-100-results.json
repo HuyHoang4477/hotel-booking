@@ -1,0 +1,54 @@
+{
+  "startedAt": "2026-10-31T03:07:23.650Z",
+  "base": "http://127.0.0.1:3000/",
+  "paths": [
+    "/api/backend/availability/search?checkIn=2026-11-10&checkOut=2026-11-12&guests=2&rooms=1",
+    "/api/backend/hotels"
+  ],
+  "node": "v24.15.0",
+  "model": "closed-loop, no think time, 80% search / 20% hotels",
+  "durationSeconds": 60,
+  "thresholds": {
+    "p95Ms": 1000,
+    "errorRate": 0.01
+  },
+  "stages": [
+    {
+      "concurrency": 100,
+      "elapsedSeconds": 60.26,
+      "requests": 12620,
+      "rps": 209.43,
+      "errors": 0,
+      "errorRate": 0,
+      "latencyMs": {
+        "n": 12620,
+        "p50": 455.35,
+        "p95": 665.65,
+        "p99": 781.96,
+        "max": 1126.76
+      },
+      "byPath": [
+        {
+          "n": 10096,
+          "p50": 458,
+          "p95": 669.24,
+          "p99": 785.22,
+          "max": 1126.76
+        },
+        {
+          "n": 2524,
+          "p50": 441.01,
+          "p95": 653.28,
+          "p99": 760.81,
+          "max": 1006.33
+        }
+      ],
+      "statuses": {
+        "200": 12620
+      },
+      "generatorCpuOneCorePercent": 15.2,
+      "pass": true
+    }
+  ],
+  "completedAt": "2026-10-31T03:08:35.994Z"
+}

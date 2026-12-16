@@ -71,8 +71,9 @@ public class BookingExpirationScheduler {
             return;
         }
 
+        int qty = booking.getRoomCount() != null ? booking.getRoomCount() : 1;
         availabilityService.release(
-                booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), 1);
+                booking.getRoomType().getId(), booking.getCheckIn(), booking.getCheckOut(), qty);
         booking.setStatus(BookingStatus.EXPIRED);
         bookingRepository.save(booking);
     }

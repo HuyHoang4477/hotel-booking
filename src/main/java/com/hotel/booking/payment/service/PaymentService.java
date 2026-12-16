@@ -86,7 +86,8 @@ public class PaymentService {
         payment = paymentRepository.save(payment);
 
         String orderInfo = "Thanh toan booking " + booking.getCode();
-        String paymentUrl = vnPayGatewayService.buildPaymentUrl(payment.getAmount(), txnRef, orderInfo, clientIp);
+        String paymentUrl = vnPayGatewayService.buildPaymentUrl(
+                payment.getAmount(), txnRef, orderInfo, clientIp, booking.getHoldExpiresAt());
 
         transactionLogRepository.save(PaymentTransactionLog.builder()
                 .payment(payment)
@@ -149,12 +150,21 @@ public class PaymentService {
                 payment.setVnpTransactionNo(params.get("vnp_TransactionNo"));
                 paymentRepository.save(payment);
 
-                // Chuyen Booking sang CONFIRMED - KHONG tru them kho vi da tru tai buoc hold()
-                bookingService.confirm(payment.getBooking().getId(), payment.getBooking().getUser().getId());
-
-                // BookingService.confirm() da tu phat BookingConfirmedEvent; o day phat them
-                // PaymentSuccessEvent rieng cho NotificationService (2 email/Zalo noi dung khac nhau).
-                eventPublisher.publishEvent(new PaymentSuccessEvent(payment.getId()));
+                // Chuyen Booking sang CONFIRMED - KHONG tru them kho vi da tru tai buoc hold().
+                // Neu booking da het han/huy trong luc khach thanh toan muon tai VNPay,
+                // KHONG duoc rollback ban ghi Payment=SUCCESS (khach da bi tru tien that);
+                // ghi nhan log doi soat de Admin xu ly thu cong hoac hoan tien.
+                try {
+                    bookingService.confirm(payment.getBooking().getId(), payment.getBooking().getUser().getId());
+                    eventPublisher.publishEvent(new PaymentSuccessEvent(payment.getId()));
+                } catch (InvalidBookingStateException ex) {
+                    log.error("CANH BAO DOI SOAT: Payment {} thanh cong tai VNPay nhung Booking {} khong the confirm: {}",
+                            payment.getId(), payment.getBooking().getCode(), ex.getMessage());
+                    transactionLogRepository.save(PaymentTransactionLog.builder()
+                            .payment(payment)
+                            .ipnPayload("PAID_AFTER_EXPIRE: " + ex.getMessage())
+                            .build());
+                }
             } else {
                 payment.setStatus(PaymentStatus.FAILED);
                 paymentRepository.save(payment);

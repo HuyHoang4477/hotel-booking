@@ -17,7 +17,12 @@ function LoginForm() {
     const [loading, setLoading] = useState(false);
     const [showPassword, setShowPassword] = useState(false);
 
-    const redirectTo = searchParams.get("redirectTo") || "/";
+    const rawRedirect = searchParams.get("redirectTo") || "/";
+    // Chong Open Redirect: chi chap nhan relative path cung origin (bat dau bang "/" nhung khong phai "//" hoac "/\")
+    const redirectTo =
+        rawRedirect.startsWith("/") && !rawRedirect.startsWith("//") && !rawRedirect.startsWith("/\\")
+            ? rawRedirect
+            : "/";
 
     const handleSubmit = async (e: FormEvent) => {
         e.preventDefault();
@@ -73,31 +78,47 @@ function LoginForm() {
                         <label htmlFor="email" className="label">Email</label>
                         <input
                             id="email"
+                            name="email"
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className="input"
                             placeholder="you@example.com"
+                            autoComplete="email"
+                            autoCorrect="off"
+                            autoCapitalize="none"
+                            spellCheck={false}
+                            enterKeyHint="next"
                             required
                             autoFocus
                         />
                     </div>
 
                     <div>
-                        <label htmlFor="password" className="label">Mật khẩu</label>
+                        <div className="mb-1.5 flex items-center justify-between">
+                            <label htmlFor="password" className="text-sm font-medium text-gray-700">Mật khẩu</label>
+                            <Link href="/forgot-password" className="text-xs font-medium text-brand-600 hover:text-brand-700 transition-colors">
+                                Quên mật khẩu?
+                            </Link>
+                        </div>
                         <div className="relative">
                             <input
                                 id="password"
+                                name="password"
                                 type={showPassword ? "text" : "password"}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
                                 className="input pr-11"
                                 placeholder="••••••••"
+                                autoComplete="current-password"
+                                enterKeyHint="done"
                                 required
                                 minLength={8}
                             />
                             <button
                                 type="button"
+                                aria-pressed={showPassword}
+                                aria-label={showPassword ? "Ẩn mật khẩu" : "Hiển thị mật khẩu"}
                                 onClick={() => setShowPassword(!showPassword)}
                                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                             >

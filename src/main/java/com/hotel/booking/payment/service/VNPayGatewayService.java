@@ -4,7 +4,9 @@ import com.hotel.booking.config.VNPayProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Map;
 import java.util.TreeMap;
@@ -24,6 +26,7 @@ import org.springframework.stereotype.Service;
 public class VNPayGatewayService {
 
     private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final ZoneId VNPAY_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final VNPayProperties vnPayProperties;
 
@@ -39,7 +42,24 @@ public class VNPayGatewayService {
      * @return URL day du de redirect nguoi dung sang cong VNPay
      */
     public String buildPaymentUrl(java.math.BigDecimal amount, String txnRef, String orderInfo, String clientIp) {
-        LocalDateTime now = LocalDateTime.now();
+        return buildPaymentUrl(amount, txnRef, orderInfo, clientIp, null);
+    }
+
+    /**
+     * Gioi han vnp_ExpireDate khong vuot qua holdExpiresAt cua booking (tranh
+     * truong hop khach thanh toan xong o VNPay sau khi phien giu cho da het han).
+     */
+    public String buildPaymentUrl(java.math.BigDecimal amount, String txnRef, String orderInfo,
+                                  String clientIp, Instant holdExpiresAt) {
+        LocalDateTime now = LocalDateTime.now(VNPAY_ZONE);
+        LocalDateTime defaultExpire = now.plusMinutes(vnPayProperties.getExpireMinutes());
+        LocalDateTime expireAt = defaultExpire;
+        if (holdExpiresAt != null) {
+            LocalDateTime holdExpireLocal = LocalDateTime.ofInstant(holdExpiresAt, VNPAY_ZONE);
+            if (holdExpireLocal.isBefore(expireAt)) {
+                expireAt = holdExpireLocal.isAfter(now.plusSeconds(30)) ? holdExpireLocal : now.plusSeconds(30);
+            }
+        }
 
         Map<String, String> params = new TreeMap<>(); // TreeMap tu sap xep theo key (alphabet) - dung yeu cau VNPay
         params.put("vnp_Version", "2.1.0");
@@ -54,7 +74,7 @@ public class VNPayGatewayService {
         params.put("vnp_ReturnUrl", vnPayProperties.getReturnUrl());
         params.put("vnp_IpAddr", clientIp);
         params.put("vnp_CreateDate", DATE_FORMAT.format(now));
-        params.put("vnp_ExpireDate", DATE_FORMAT.format(now.plusMinutes(vnPayProperties.getExpireMinutes())));
+        params.put("vnp_ExpireDate", DATE_FORMAT.format(expireAt));
 
         String hashData = buildHashData(params);
         String secureHash = hmacSHA512(vnPayProperties.getHashSecret(), hashData);

@@ -1,18 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { bookingApi } from "@/lib/api/endpoints";
-import { getAccessToken } from "@/lib/auth/session";
-import { errorResponse } from "@/lib/api/route-helpers";
+import { withAccessTokenRetry } from "@/lib/auth/cookies";
+import { checkSameOrigin, errorResponse } from "@/lib/api/route-helpers";
 
 export async function POST(request: NextRequest) {
+    const csrfError = checkSameOrigin(request);
+    if (csrfError) return csrfError;
+
     try {
-        const accessToken = getAccessToken();
-        if (!accessToken) {
+        const body = await request.json();
+        const result = await withAccessTokenRetry((token) => bookingApi.hold(body, token));
+        if (!result.ok) {
             return NextResponse.json({ message: "Vui lòng đăng nhập" }, { status: 401 });
         }
 
-        const body = await request.json();
-        const data = await bookingApi.hold(body, accessToken);
-        return NextResponse.json(data, { status: 201 });
+        return NextResponse.json(result.data, { status: 201 });
     } catch (err) {
         return errorResponse(err);
     }

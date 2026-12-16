@@ -48,6 +48,14 @@ public class HotelService {
         hotelRepository.save(hotel);
     }
 
+    /** Khoa / mo khoa khach san (khong xoa khoi he thong) */
+    @Transactional
+    public Hotel toggleActive(Long id) {
+        Hotel hotel = findById(id);
+        hotel.setActive(!Boolean.TRUE.equals(hotel.getActive()));
+        return hotelRepository.save(hotel);
+    }
+
     @Transactional(readOnly = true)
     public List<Hotel> findAll() {
         return hotelRepository.findAllWithImages();

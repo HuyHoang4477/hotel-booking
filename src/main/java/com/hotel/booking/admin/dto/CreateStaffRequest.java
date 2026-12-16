@@ -3,6 +3,7 @@ package com.hotel.booking.admin.dto;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Getter;
 import lombok.Setter;
@@ -28,7 +29,7 @@ public class CreateStaffRequest {
     @Size(min = 6, max = 100, message = "Mat khau phai tu 6 den 100 ky tu")
     private String password;
 
-    @Size(max = 10)
+    @Pattern(regexp = "^$|^[0-9+ ]{8,15}$", message = "So dien thoai khong hop le")
     private String phone;
 
     @NotNull(message = "assignedHotelId khong duoc de trong")

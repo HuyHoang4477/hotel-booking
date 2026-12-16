@@ -1,13 +1,18 @@
 package com.hotel.booking.auth;
 
 import com.hotel.booking.auth.dto.AuthResponse;
+import com.hotel.booking.auth.dto.ChangePasswordRequest;
 import com.hotel.booking.auth.dto.LoginRequest;
+import com.hotel.booking.auth.dto.ProfileResponse;
 import com.hotel.booking.auth.dto.RegisterRequest;
+import com.hotel.booking.auth.dto.ResetPasswordRequest;
+import com.hotel.booking.auth.dto.UpdateProfileRequest;
 import com.hotel.booking.common.exception.AccountLockedException;
 import com.hotel.booking.common.exception.AccountNotVerifiedException;
 import com.hotel.booking.common.exception.EmailAlreadyExistsException;
 import com.hotel.booking.common.exception.InvalidCredentialsException;
 import com.hotel.booking.common.exception.InvalidTokenException;
+import com.hotel.booking.common.exception.ResourceNotFoundException;
 import com.hotel.booking.notification.EmailService;
 import com.hotel.booking.otp.OtpPurpose;
 import com.hotel.booking.otp.OtpService;
@@ -98,6 +103,7 @@ public class AuthService {
         userRepository.save(user);
     }
 
+    @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request) {
         String email = request.getEmail().trim().toLowerCase();
         User user = userRepository.findByEmail(email)
@@ -116,6 +122,7 @@ public class AuthService {
         return buildAuthResponse(user);
     }
 
+    @Transactional(readOnly = true)
     public AuthResponse refresh(String refreshToken) {
         var principal = jwtTokenProvider.parseAndValidate(refreshToken, "REFRESH");
         User user = userRepository.findById(principal.userId())
@@ -126,6 +133,66 @@ public class AuthService {
         }
 
         return buildAuthResponse(user);
+    }
+
+    /**
+     * Gui ma OTP dat lai mat khau. Khong tiet lo email co ton tai hay khong
+     * (chong email enumeration): chi gui khi tai khoan ton tai va dang ACTIVE.
+     */
+    public void forgotPassword(String rawEmail) {
+        String email = rawEmail.trim().toLowerCase();
+        User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null || user.getStatus() != UserStatus.ACTIVE) {
+            return;
+        }
+        String code = otpService.generate(OtpPurpose.PASSWORD_RESET, user.getEmail());
+        emailService.sendPasswordResetOtpEmail(user.getEmail(), user.getFullName(), code);
+    }
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
+        otpService.verify(OtpPurpose.PASSWORD_RESET, email, request.getOtpCode());
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(InvalidCredentialsException::new);
+        if (user.getStatus() == UserStatus.LOCKED) {
+            throw new AccountLockedException();
+        }
+        if (user.getStatus() == UserStatus.UNVERIFIED) {
+            throw new AccountNotVerifiedException();
+        }
+
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+    }
+
+    @Transactional(readOnly = true)
+    public ProfileResponse getProfile(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        return ProfileResponse.from(user);
+    }
+
+    @Transactional
+    public ProfileResponse updateProfile(Long userId, UpdateProfileRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        user.setFullName(request.getFullName().trim());
+        String phone = request.getPhone();
+        user.setPhone(phone == null || phone.isBlank() ? null : phone.trim());
+        return ProfileResponse.from(userRepository.save(user));
+    }
+
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
+            throw new InvalidCredentialsException("Mat khau hien tai khong dung");
+        }
+        user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
     }
 
     private AuthResponse buildAuthResponse(User user) {
@@ -141,6 +208,7 @@ public class AuthService {
                 .fullName(user.getFullName())
                 .email(user.getEmail())
                 .role(roleName)
+                .assignedHotelId(user.getAssignedHotel() != null ? user.getAssignedHotel().getId() : null)
                 .build();
     }
 }

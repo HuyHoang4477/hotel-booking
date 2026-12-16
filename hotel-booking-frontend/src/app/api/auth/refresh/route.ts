@@ -1,9 +1,12 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { authApi } from "@/lib/api/endpoints";
 import { readRefreshToken, setAuthCookies, clearAuthCookies } from "@/lib/auth/cookies";
-import { errorResponse } from "@/lib/api/route-helpers";
+import { checkSameOrigin, errorResponse } from "@/lib/api/route-helpers";
 
-export async function POST() {
+export async function POST(request: NextRequest) {
+    const csrfError = checkSameOrigin(request);
+    if (csrfError) return csrfError;
+
     try {
         const refreshToken = readRefreshToken();
         if (!refreshToken) {
@@ -19,6 +22,7 @@ export async function POST() {
             email: data.email,
             role: data.role,
             fullName: data.fullName,
+            assignedHotelId: data.assignedHotelId,
         });
     } catch (err) {
         clearAuthCookies();

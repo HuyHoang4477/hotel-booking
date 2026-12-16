@@ -27,8 +27,9 @@ public class Hotel extends BaseEntity {
     @Column(name = "phone", length = 20)
     private String phone;
 
+    @Builder.Default
     @Column(name = "is_active", nullable = false)
-    private Boolean active;
+    private Boolean active = true;
 
     @Builder.Default
     @OneToMany(mappedBy = "hotel", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)

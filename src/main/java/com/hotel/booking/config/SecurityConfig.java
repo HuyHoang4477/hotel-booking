@@ -86,9 +86,14 @@ public class SecurityConfig {
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Public - xem thong tin, tim kiem, auth, healthcheck
+                        // Public - xem thong tin, tim kiem, auth cong khai, healthcheck
                         .requestMatchers(
-                                "/api/auth/**",
+                                "/api/auth/register",
+                                "/api/auth/login",
+                                "/api/auth/refresh",
+                                "/api/auth/otp/**",
+                                "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
                                 "/api/availability/**",
                                 "/api/payments/vnpay/return",
                                 "/api/payments/vnpay/ipn",

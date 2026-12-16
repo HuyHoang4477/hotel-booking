@@ -60,6 +60,28 @@ public class EmailService {
         }
     }
 
+    @Async("mailExecutor")
+    public void sendPasswordResetOtpEmail(String toEmail, String fullName, String otpCode) {
+        try {
+            Context context = new Context();
+            context.setVariable("fullName", fullName);
+            context.setVariable("otpCode", otpCode);
+            context.setVariable("ttlMinutes", otpProperties.getTtlSeconds() / 60);
+
+            String html = templateEngine.process("password-reset-otp-email", context);
+            send(toEmail, "[Hotel Booking] Ma OTP dat lai mat khau", html);
+        } catch (Exception e) {
+            log.error("Gui email OTP dat lai mat khau that bai toi {}: {}", toEmail, e.getMessage(), e);
+            try {
+                String fallbackHtml = buildOtpFallbackHtml(fullName, otpCode);
+                send(toEmail, "[Hotel Booking] Ma OTP dat lai mat khau", fallbackHtml);
+            } catch (MessagingException fallbackException) {
+                log.error("Gui email OTP dat lai mat khau fallback that bai toi {}: {}",
+                        toEmail, fallbackException.getMessage(), fallbackException);
+            }
+        }
+    }
+
     public void sendBookingConfirmationEmail(String toEmail, String fullName, String bookingCode,
                                              String hotelName, String roomTypeName,
                                              LocalDate checkIn, LocalDate checkOut) throws MessagingException {

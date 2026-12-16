@@ -1,19 +1,18 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { bookingApi } from "@/lib/api/endpoints";
-import { getAccessToken } from "@/lib/auth/session";
+import { withAccessTokenRetry } from "@/lib/auth/cookies";
 import { errorResponse } from "@/lib/api/route-helpers";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request: NextRequest) {
+export async function GET() {
     try {
-        const accessToken = getAccessToken();
-        if (!accessToken) {
+        const result = await withAccessTokenRetry((token) => bookingApi.myBookings(token));
+        if (!result.ok) {
             return NextResponse.json({ message: "Vui lòng đăng nhập" }, { status: 401 });
         }
 
-        const data = await bookingApi.myBookings(accessToken);
-        return NextResponse.json(data);
+        return NextResponse.json(result.data);
     } catch (err) {
         return errorResponse(err);
     }

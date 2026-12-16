@@ -11,6 +11,16 @@ function formatPrice(price: number) {
     return new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND" }).format(price);
 }
 
+function getDefaultSearchDates() {
+    const now = new Date();
+    const fmt = (d: Date) =>
+        `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    return {
+        checkIn: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)),
+        checkOut: fmt(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 2)),
+    };
+}
+
 export default function HotelDetailPage() {
     const { id } = useParams<{ id: string }>();
     const [hotel, setHotel] = useState<HotelResponse | null>(null);
@@ -48,9 +58,18 @@ export default function HotelDetailPage() {
             </nav>
 
             {/* Hotel Title & Info Header */}
+            {!hotel.active && (
+                <div role="status" className="mb-6 rounded-2xl border border-danger-500/20 bg-danger-50 px-5 py-4 text-sm text-danger-600">
+                    <strong>Khách sạn đang tạm khóa:</strong> Cơ sở này hiện tạm ngưng nhận đặt phòng mới. Các hạng phòng bên dưới đang ở trạng thái hết phòng.
+                </div>
+            )}
+
             <div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end">
                 <div>
-                    <h1 className="font-heading text-3xl font-bold text-navy-900 md:text-4xl">{hotel.name}</h1>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="font-heading text-3xl font-bold text-navy-900 md:text-4xl">{hotel.name}</h1>
+                        {!hotel.active && <span className="badge-danger">Tạm khóa</span>}
+                    </div>
                     <div className="mt-3 flex flex-wrap items-center gap-4 text-sm text-gray-600">
                         <span className="flex items-center gap-1.5 font-medium text-navy-800">
                             <svg className="h-4 w-4 text-brand-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -149,15 +168,18 @@ export default function HotelDetailPage() {
                 </div>
             ) : (
                 <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-3">
-                    {roomTypes.map((rt) => (
-                        <div key={rt.id} className="card overflow-hidden flex flex-col group transition-all duration-300 hover:shadow-xl">
+                    {roomTypes.map((rt) => {
+                        const isUnavailable = !hotel.active || !rt.active;
+                        const defaultDates = getDefaultSearchDates();
+                        return (
+                        <div key={rt.id} className={`card overflow-hidden flex flex-col group transition-all duration-300 ${isUnavailable ? "opacity-85" : "hover:shadow-xl"}`}>
                             {/* Room Image */}
                             <div className="relative h-48 w-full overflow-hidden bg-navy-900">
                                 {rt.imageUrl ? (
                                     <img
                                         src={rt.imageUrl}
                                         alt={rt.name}
-                                        className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-110"
+                                        className={`h-full w-full object-cover transition-transform duration-500 ${isUnavailable ? "grayscale-[40%]" : "group-hover:scale-110"}`}
                                         loading="lazy"
                                     />
                                 ) : (
@@ -165,6 +187,11 @@ export default function HotelDetailPage() {
                                         <svg className="h-10 w-10 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
                                         </svg>
+                                    </div>
+                                )}
+                                {isUnavailable && (
+                                    <div className="absolute top-3 left-3 rounded-full bg-danger-600 px-3 py-1 text-xs font-semibold text-white shadow">
+                                        Hết phòng
                                     </div>
                                 )}
                                 <div className="absolute top-3 right-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
@@ -195,16 +222,23 @@ export default function HotelDetailPage() {
                                         </div>
                                     </div>
 
-                                    <Link
-                                        href={`/search?hotelId=${hotel.id}&checkIn=&checkOut=&guests=${rt.standardOccupancy}&rooms=1`}
-                                        className="btn-primary w-full text-center"
-                                    >
-                                        Chọn phòng này
-                                    </Link>
+                                    {isUnavailable ? (
+                                        <button type="button" disabled className="btn-secondary w-full cursor-not-allowed">
+                                            Hết phòng
+                                        </button>
+                                    ) : (
+                                        <Link
+                                            href={`/search?hotelId=${hotel.id}&checkIn=${defaultDates.checkIn}&checkOut=${defaultDates.checkOut}&guests=${rt.standardOccupancy}&rooms=1`}
+                                            className="btn-primary w-full text-center"
+                                        >
+                                            Chọn phòng này
+                                        </Link>
+                                    )}
                                 </div>
                             </div>
                         </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 
